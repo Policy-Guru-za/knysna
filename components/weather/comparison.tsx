@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { clock, dayLabel } from "@/lib/time";
-import type { TideDay } from "@/lib/tides/types";
+import { turnLabel, turnsOn, type TideDay } from "@/lib/tides/types";
 import type { Day, Value } from "@/lib/weather/types";
 import { condition, degrees, percent, speed, value } from "@/lib/weather/format";
 import { Icon, Sky } from "./icons";
@@ -145,12 +145,18 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
                     </dd>
                   </div>
                   <div>
-                    <dt>Est. high tides</dt>
+                    <dt>Est. highs at the Heads</dt>
                     <dd>
-                      {tide?.events
-                        .filter((e) => e.kind === "high")
-                        .map((e) => e.timeLabel)
-                        .join(" · ") ?? "Unavailable"}
+                      {tide
+                        ? turnsOn(tide)
+                            .filter((e) => e.kind === "high")
+                            .map((e) => (
+                              <span className="high-time" key={e.isoTime}>
+                                {turnLabel(e, d.date)}
+                                {e.window && e.window.end.slice(0, 10) > d.date ? " overnight" : ""}
+                              </span>
+                            ))
+                        : "Unavailable"}
                     </dd>
                   </div>
                   <div>
@@ -161,9 +167,9 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
                 <button
                   className="inline"
                   onClick={() => open(d.date)}
-                  aria-label={"View hours for " + dayLabel(d.date)}
+                  aria-label={"View tides for " + dayLabel(d.date)}
                 >
-                  View hours <Icon name="arrow" size={16} />
+                  View tides <Icon name="arrow" size={16} />
                 </button>
               </div>
             );

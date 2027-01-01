@@ -2,7 +2,7 @@ import { useId } from "react";
 import { dayMs, clock, dayLabel, start, localMinute, localDate, minute } from "@/lib/time";
 import { condition, degrees, percent, speed, compass, value } from "@/lib/weather/format";
 import type { Day, Hour, Weather } from "@/lib/weather/types";
-import { nextTurn, type TideDay } from "@/lib/tides/types";
+import { currentWindow, nextTurn, turnLabel, type TideDay } from "@/lib/tides/types";
 import { Icon, Sky } from "./icons";
 
 export type Focus = (date: string, time: number, jump?: boolean) => void;
@@ -57,8 +57,10 @@ export function Conditions({
   const day = data?.days.find((d) => d.date === today);
   const current = data?.current && now - data.current.time < 60 * minute ? data.current : null;
   const hours = data?.hours.filter((h) => h.time + 60 * minute > now).slice(0, 24) ?? [];
-  const next = nextTurn(tides, now);
-  const minutesLeft = next ? Math.ceil((Date.parse(next.isoTime) - now) / minute) : 0;
+  const activeTurn = currentWindow(tides, now);
+  const next = activeTurn ?? nextTurn(tides, now);
+  const when = next ? Date.parse(next.window?.start ?? next.isoTime) : now;
+  const minutesLeft = Math.max(0, Math.ceil((when - now) / minute));
   const wait = [
     Math.floor(minutesLeft / 60) ? Math.floor(minutesLeft / 60) + "h" : "",
     minutesLeft % 60 ? (minutesLeft % 60) + "m" : "",
@@ -125,11 +127,24 @@ export function Conditions({
       )}
       <div className="summary">
         {next ? (
-          <a href="#tides" onClick={() => focus(localDate(Date.parse(next.isoTime)), next.minutes)}>
+          <a
+            href="#tides"
+            onClick={() =>
+              activeTurn ? focus(today, localMinute(now)) : focus(localDate(when), localMinute(when))
+            }
+          >
             <Icon name="tides" />
             <span>
-              Est. {next.kind} tide {next.timeLabel}
-              {next.isoTime.startsWith(today) ? "" : " tomorrow"} · in {wait}
+              {activeTurn?.window ? (
+                <>
+                  Near {next.kind} water until {activeTurn.window.end.slice(11, 16)} (est.)
+                </>
+              ) : (
+                <>
+                  Est. {next.kind} tide {turnLabel(next, today)}
+                  {localDate(when) === today ? "" : " tomorrow"} · in {wait}
+                </>
+              )}
             </span>
             <Icon name="next" size={16} />
           </a>

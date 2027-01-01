@@ -19,7 +19,8 @@ const playfairDisplay = Playfair_Display({
 
 export const metadata: Metadata = {
   title: "Knysna Weather",
-  description: "Weather, hourly forecasts and estimated lagoon tides for Knysna, South Africa.",
+  description:
+    "Weather in Knysna, hourly forecasts and tide estimates for the Heads. All times in SAST.",
 };
 
 export const viewport: Viewport = {

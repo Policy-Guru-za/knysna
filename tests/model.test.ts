@@ -44,3 +44,32 @@ it("keeps the timeline continuous across midnight over two lunar cycles", () => 
     });
   }
 });
+
+it("groups a tiny low-high-low reversal into one low and keeps the underlying curve", () => {
+  const day = getKnysnaTides(start("2026-09-20")).days[0];
+  expect(day.events.map((e) => e.kind)).toEqual(["low", "high", "low"]);
+  expect(day.events[0]).toMatchObject({
+    timeLabel: "04:25",
+    heightM: -0.106,
+    window: { start: "2026-09-20T03:10:00+02:00", end: "2026-09-20T06:30:00+02:00" },
+  });
+  for (const [i, v] of day.levels.entries()) {
+    expect(v).toBeCloseTo(height(start(day.isoDate) + i * 10 * minute), 3);
+  }
+});
+
+it("keeps the same flat intervals on the first and last dates of a rolling forecast", () => {
+  const date = start("2027-01-01");
+  const days = getKnysnaTides(date).days;
+  expect(days[0]).toEqual(getKnysnaTides(date - 9 * dayMs).days[9]);
+  expect(days[1]).toEqual(getKnysnaTides(date + dayMs).days[0]);
+  expect(days[0].events.filter((e) => e.window)).toHaveLength(1);
+  const high = days[0].events[3];
+  expect(high.window).toEqual({ start: "2027-01-01T23:20:00+02:00", end: "2027-01-02T00:10:00+02:00" });
+  expect(days[1].overlapping).toEqual([high]);
+  expect(days[1].events).not.toContainEqual(high);
+  const peak = height(Date.parse(high.isoTime));
+  for (let i = 1390; i <= 1460; i += 10) {
+    expect(Math.abs(height(date + i * minute) - peak) <= 0.01).toBe(i >= 1400 && i <= 1450);
+  }
+});

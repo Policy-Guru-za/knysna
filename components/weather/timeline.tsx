@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 import { clock, dayLabel, localMinute } from "@/lib/time";
-import { level, type TideDay } from "@/lib/tides/types";
+import { level, plotWindow, turnLabel, turnsOn, type TideDay } from "@/lib/tides/types";
 import { degrees, percent, speed, compass, value } from "@/lib/weather/format";
 import type { Day, Hour } from "@/lib/weather/types";
 import { Icon } from "./icons";
@@ -13,8 +13,9 @@ type Props = {
   cursor: number;
   select: (time: number) => void;
   reset: () => void;
-  now?: number;
-  interval?: [number, number];
+  dates: string[];
+  today: string;
+  changeDay: (date: string) => void;
 };
 function eventTime(n?: number | null) {
   return n == null ? "–" : clock(n);
@@ -23,7 +24,7 @@ function heightLabel(n: number) {
   return (n > 0 ? "+" : "") + value(n, " m", 2);
 }
 
-function Plot({ tide, day, hours, cursor, select, interval }: Props) {
+function Plot({ tide, day, hours, cursor, select }: Props) {
   const key = useId();
   const drag = useRef<{ x: number; y: number } | null>(null);
   const x = (m: number) => (100 * m) / 1440 + "%";
@@ -71,7 +72,7 @@ function Plot({ tide, day, hours, cursor, select, interval }: Props) {
         onPointerCancel={() => (drag.current = null)}
       >
         <input
-          aria-label="Time on the lagoon timeline"
+          aria-label="Time on the tide chart"
           aria-valuetext={info}
           type="range"
           min="0"
@@ -102,15 +103,22 @@ function Plot({ tide, day, hours, cursor, select, interval }: Props) {
               opacity=".10"
             />
           )}
-          {interval && (
-            <rect
-              x={interval[0]}
-              width={interval[1] - interval[0]}
-              height={178}
-              fill="var(--sun)"
-              opacity=".28"
-            />
-          )}
+          {tide &&
+            turnsOn(tide).map((event) => {
+              const range = plotWindow(tide, event);
+              return (
+                range && (
+                  <g
+                    key={event.isoTime}
+                    transform={"translate(" + range.from + " 0)"}
+                    fill="var(--water)"
+                  >
+                    <rect width={range.to - range.from} height={120} opacity=".23" />
+                    <rect width={range.to - range.from} height={3} />
+                  </g>
+                )
+              );
+            })}
           {[360, 720, 1080].map((m) => (
             <path
               key={m}
@@ -184,13 +192,19 @@ function Plot({ tide, day, hours, cursor, select, interval }: Props) {
           <span key={t}>{t}</span>
         ))}
       </div>
-      <p className="key">Tide in metres · Rain chance · Wind direction</p>
+      <p className="key">
+        {[tide && "Tide in metres", hours.length > 0 && "Rain chance · Wind direction"]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
     </div>
   );
 }
 
 export function Timeline(props: Props) {
-  const { day, tide, cursor, hours, select, date, now, interval } = props;
+  const { day, tide, cursor, hours, select, date, today, dates, changeDay } = props;
+  const turns = tide ? turnsOn(tide) : [];
+  const broad = turns.some((e) => e.window);
   const h = hours.find((h) => localMinute(h.time) === Math.floor(cursor / 60) * 60);
   const sun =
     day?.sunrise != null && day.sunset != null
@@ -200,9 +214,26 @@ export function Timeline(props: Props) {
       : "";
   return (
     <section id="tides" className="lagoon" aria-labelledby="chart-title" tabIndex={-1}>
-      <div className="row">
-        <h2 id="chart-title">Lagoon timeline</h2>
-        <span>{dayLabel(date)}</span>
+      <div className="row tide-header">
+        <div>
+          <h2 id="chart-title">Tides at the Heads</h2>
+          <p>Estimate from past lagoon gauge readings</p>
+        </div>
+        <div className="day-picker">
+          <label>
+            Forecast day
+            <select value={date} onChange={(e) => changeDay(e.target.value)}>
+              {dates.map((d) => (
+                <option key={d} value={d}>
+                  {d === today ? "Today" : dayLabel(d)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="inline" onClick={props.reset}>
+            <Icon name="hours" size={16} /> Back to now
+          </button>
+        </div>
       </div>
       <div className="timeline">
         <div className="readings">
@@ -214,7 +245,9 @@ export function Timeline(props: Props) {
             >
               <Icon name="prev" />
             </button>
-            <strong>{clock(cursor)}</strong>
+            <strong aria-live="polite" aria-atomic="true">
+              {clock(cursor)}
+            </strong>
             <button
               aria-label="Next hour"
               disabled={cursor === 1439}
@@ -223,67 +256,82 @@ export function Timeline(props: Props) {
               <Icon name="next" />
             </button>
             <span>{sun}</span>
-            {now != null && <button onClick={props.reset}>Now</button>}
           </div>
           <dl>
             <div>
               <dt>Est. tide</dt>
               <dd>{tide ? heightLabel(level(tide, cursor)) : "–"}</dd>
             </div>
-            <div>
-              <dt>Air</dt>
-              <dd>{degrees(h?.temperature)}</dd>
-            </div>
-            <div>
-              <dt>Rain</dt>
-              <dd>{percent(h?.chance)}</dd>
-            </div>
-            <div>
-              <dt>Rainfall</dt>
-              <dd>{value(h?.rain, " mm", 1)}</dd>
-            </div>
-            <div>
-              <dt>Wind {h && compass(h.direction)}</dt>
-              <dd>{speed(h?.wind)}</dd>
-            </div>
-            <div>
-              <dt>Gusts</dt>
-              <dd>{speed(h?.gust)}</dd>
-            </div>
+            {h && (
+              <>
+                {" "}
+                <div>
+                  <dt>Air</dt>
+                  <dd>{degrees(h.temperature)}</dd>
+                </div>
+                <div>
+                  <dt>Rain</dt>
+                  <dd>{percent(h.chance)}</dd>
+                </div>
+                <div>
+                  <dt>Rainfall</dt>
+                  <dd>{value(h.rain, " mm", 1)}</dd>
+                </div>
+                <div>
+                  <dt>Wind {compass(h.direction)}</dt>
+                  <dd>{speed(h.wind)}</dd>
+                </div>
+                <div>
+                  <dt>Gusts</dt>
+                  <dd>{speed(h.gust)}</dd>
+                </div>
+              </>
+            )}
           </dl>
+          {!h && <p className="no-hour">No weather data for this hour.</p>}
         </div>
         <div className="chart">
           <Plot {...props} />
-          <div className="sunline">
-            <span>Sunrise {eventTime(day?.sunrise)}</span>
-            <span>Sunset {eventTime(day?.sunset)}</span>
-          </div>
+          {day && (
+            <div className="sunline">
+              <span>Sunrise {eventTime(day.sunrise)}</span>
+              <span>Sunset {eventTime(day.sunset)}</span>
+            </div>
+          )}
         </div>
       </div>
-      {interval && (
-        <p className="selected-window">
-          Outing highlighted from {clock(interval[0])} to {clock(interval[1])}
-        </p>
-      )}
       {tide && (
         <div className="turns">
-          {tide.events.map((e) => (
-            <button
-              key={e.isoTime}
-              onClick={() => select(e.minutes)}
-              aria-pressed={cursor === e.minutes}
-            >
-              <span>{e.kind === "high" ? "High" : "Low"}</span>
-              <strong>{e.timeLabel}</strong>
-              <span>{heightLabel(e.heightM)}</span>
-            </button>
-          ))}
+          {turns.map((event) => {
+            const range = plotWindow(tide, event);
+            const time = range?.from ?? event.minutes;
+            const selected = range ? cursor >= range.from && cursor <= range.to : cursor === time;
+            const overnight = event.window && event.window.end.slice(0, 10) > date;
+            return (
+              <button
+                key={event.isoTime}
+                className={event.window ? "broad" : undefined}
+                onClick={() => select(time)}
+                aria-pressed={selected}
+              >
+                <span>
+                  {event.kind === "high" ? "High" : "Low"}
+                  {overnight && " · overnight"}
+                </span>
+                <strong>{turnLabel(event, date)}</strong>
+                <span>{heightLabel(event.heightM)}</span>
+              </button>
+            );
+          })}
         </div>
       )}
-      <p className="chart-note">
-        Heights are relative to the lagoon’s mean level. Allow for timing differences of 30 minutes or
-        more. Do not use for navigation.
-      </p>
+      <div className="chart-note">
+        {broad && <p>A time range shows when the model stays within 1 cm of high or low water.</p>}
+        <p>
+          Heights are relative to mean lagoon level. Times at the Heads may vary. This chart does not
+          predict currents. Do not use for navigation.
+        </p>
+      </div>
     </section>
   );
 }
