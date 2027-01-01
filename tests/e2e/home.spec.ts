@@ -42,13 +42,13 @@ test("selects a turn and navigates the shared chart with a keyboard", async ({ p
 
 test("opens the planned hours and restores a shared comparison", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Day", { exact: true }).selectOption({ index: 1 });
+  await page.getByRole("combobox", { name: "Day", exact: true }).selectOption({ index: 1 });
   await page.locator(".pick").click();
   await expect(page.locator(".selected-window")).toContainText("Outing highlighted");
-  await page.getByLabel("Compare with").selectOption({ index: 2 });
-  const chosen = await page.getByLabel("Compare with").inputValue();
+  await page.getByRole("combobox", { name: "Compare with" }).selectOption({ index: 2 });
+  const chosen = await page.getByRole("combobox", { name: "Compare with" }).inputValue();
   await page.reload();
-  await expect(page.getByLabel("Compare with")).toHaveValue(chosen);
+  await expect(page.getByRole("combobox", { name: "Compare with" })).toHaveValue(chosen);
 });
 
 test("a weather outage preserves the local tide chart", async ({ page }) => {
