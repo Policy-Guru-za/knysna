@@ -1,0 +1,5 @@
+# Knysna Weather
+
+A local forecast for a glance before leaving home and a careful read before choosing a day. People use a phone one-handed outdoors and an iPad on a table. Answer what is happening, what changes next and when an outing could fit.
+
+Use plain South African English. Prefer a short observation with a time, a unit and a place. Show local dates and the 24-hour SAST clock. Distinguish predictions, missing readings, saved forecasts and actual observations. Use direct verbs for controls. Avoid promises about swimming, boating, street-level conditions or safety. A weather preference is personal, never an official warning threshold.

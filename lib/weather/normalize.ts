@@ -1,433 +1,127 @@
-import { formatDateLabel, formatDayLabel, formatShortHour, formatTime, formatWindow, hoursBetween, iconBaseUriToUrl, round, toOneDecimal } from "@/lib/weather/format";
-import type { AlertsStatus, DerivedNarrative, ForecastDay, GoogleAlert, GoogleCurrentConditions, GoogleDailyForecast, GoogleHourPoint, WeatherAlert, WeatherPoint, WeatherResponse } from "@/lib/weather/types";
+import { localDate, localMinute, minute, start, zone } from "../time";
+import type { Conditions, Day, Hour, Value, Weather } from "./types";
 
-function numericValue(
-  ...values: Array<number | undefined>
-) {
-  for (const value of values) {
-    if (typeof value === "number" && !Number.isNaN(value)) {
-      return value;
-    }
-  }
-
-  return 0;
+type Row = Record<string, unknown>;
+function valid(n: unknown, min = -Infinity, max = Infinity): Value {
+  return typeof n === "number" && Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+function timestamp(s: unknown) {
+  return typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)
+    ? Date.parse(s + ":00+02:00")
+    : NaN;
 }
 
-function maxNumericValue(...values: Array<number | undefined>) {
-  const numericValues = values.filter(
-    (value): value is number => typeof value === "number" && !Number.isNaN(value),
-  );
-
-  if (!numericValues.length) {
-    return 0;
-  }
-
-  return Math.max(...numericValues);
+function read(series: Row, key: string, i: number) {
+  return Array.isArray(series[key]) ? series[key][i] : undefined;
 }
 
-function mapHourPoint(point: GoogleHourPoint, timeZone: string): WeatherPoint {
-  const isoTime = point.interval?.startTime || new Date().toISOString();
-
+function conditions(row: Row, i?: number): Conditions {
+  const at = (key: string, interval = false) =>
+    i === undefined ? row[key] : read(row, key, i + Number(interval));
+  const code = valid(at("weather_code"), 0, 99);
+  const nextCode = valid(at("weather_code", true), 0, 99);
+  const day = at("is_day");
   return {
-    isoTime,
-    label: formatTime(isoTime, timeZone),
-    shortLabel: formatShortHour(isoTime, timeZone),
-    temperatureC: toOneDecimal(point.temperature?.degrees),
-    feelsLikeC: toOneDecimal(point.feelsLikeTemperature?.degrees),
-    humidity: round(point.relativeHumidity),
-    rainChancePercent: round(point.precipitation?.probability?.percent),
-    rainMm: toOneDecimal(point.precipitation?.qpf?.quantity),
-    windKph: round(point.wind?.speed?.value),
-    windGustKph: round(point.wind?.gust?.value),
-    windDirection: point.wind?.direction?.cardinal || "CALM",
-    cloudCover: round(point.cloudCover),
-    uvIndex: round(point.uvIndex),
-    visibilityKm: toOneDecimal(point.visibility?.distance),
-    pressureMb: toOneDecimal(point.airPressure?.meanSeaLevelMillibars),
-    isDaytime: Boolean(point.isDaytime),
-    conditionType: point.weatherCondition?.type || "UNKNOWN",
-    description: point.weatherCondition?.description?.text || "Unspecified",
-    iconUrl: iconBaseUriToUrl(point.weatherCondition?.iconBaseUri),
+    temperature: valid(at("temperature_2m")),
+    feels: valid(at("apparent_temperature")),
+    code: nextCode !== null && nextCode >= 51 ? nextCode : code !== null && code < 51 ? code : nextCode,
+    wind: valid(at("wind_speed_10m"), 0),
+    direction: valid(at("wind_direction_10m"), 0, 360),
+    gust: valid(at("wind_gusts_10m", true), 0),
+    rain: valid(at("precipitation", true), 0),
+    humidity: valid(at("relative_humidity_2m"), 0, 100),
+    pressure: valid(at("pressure_msl"), 0),
+    cloud: valid(at("cloud_cover"), 0, 100),
+    daylight: day === 1 ? true : day === 0 ? false : null,
   };
 }
 
-function mapDailyPoint(point: GoogleDailyForecast, timeZone: string): ForecastDay {
-  const isoDate = point.interval?.startTime || new Date().toISOString();
-  const dayPrecipitation = maxNumericValue(
-    point.daytimeForecast?.precipitation?.probability?.percent,
-    point.nighttimeForecast?.precipitation?.probability?.percent,
-  );
-
-  const dayRainMm =
-    numericValue(point.daytimeForecast?.precipitation?.qpf?.quantity) +
-    numericValue(point.nighttimeForecast?.precipitation?.qpf?.quantity);
-
-  return {
-    isoDate,
-    label: formatDayLabel(isoDate, timeZone),
-    maxTempC: toOneDecimal(point.maxTemperature?.degrees),
-    minTempC: toOneDecimal(point.minTemperature?.degrees),
-    feelsLikeMaxC: toOneDecimal(point.feelsLikeMaxTemperature?.degrees),
-    feelsLikeMinC: toOneDecimal(point.feelsLikeMinTemperature?.degrees),
-    dayDescription: point.daytimeForecast?.weatherCondition?.description?.text || "Unspecified",
-    nightDescription:
-      point.nighttimeForecast?.weatherCondition?.description?.text || "Unspecified",
-    dayConditionType: point.daytimeForecast?.weatherCondition?.type || "UNKNOWN",
-    nightConditionType: point.nighttimeForecast?.weatherCondition?.type || "UNKNOWN",
-    dayIconUrl: iconBaseUriToUrl(point.daytimeForecast?.weatherCondition?.iconBaseUri),
-    nightIconUrl: iconBaseUriToUrl(
-      point.nighttimeForecast?.weatherCondition?.iconBaseUri,
-    ),
-    rainChancePercent: round(dayPrecipitation),
-    rainMm: toOneDecimal(dayRainMm),
-    uvIndex: round(point.daytimeForecast?.uvIndex),
-    humidity: round(
-      numericValue(
-        point.daytimeForecast?.relativeHumidity,
-        point.nighttimeForecast?.relativeHumidity,
-      ),
-    ),
-    sunrise: point.sunEvents?.sunriseTime || null,
-    sunset: point.sunEvents?.sunsetTime || null,
-    moonPhase: point.moonEvents?.moonPhase || null,
-    windKph: round(
-      numericValue(
-        point.daytimeForecast?.wind?.speed?.value,
-        point.nighttimeForecast?.wind?.speed?.value,
-      ),
-    ),
-    windDirection:
-      point.daytimeForecast?.wind?.direction?.cardinal ||
-      point.nighttimeForecast?.wind?.direction?.cardinal ||
-      "CALM",
-  };
-}
-
-function inferWindowEnd(hourly24: WeatherPoint[], endIndex: number) {
-  const nextPoint = hourly24[endIndex + 1];
-
-  if (nextPoint) {
-    return nextPoint.isoTime;
-  }
-
-  return new Date(
-    new Date(hourly24[endIndex]?.isoTime ?? new Date().toISOString()).getTime() + 60 * 60 * 1000,
-  ).toISOString();
-}
-
-function mapAlerts(
-  alerts: GoogleAlert[] | null,
-  alertsStatus: AlertsStatus,
-): WeatherAlert[] | null {
-  if (!alerts || alertsStatus !== "ok") {
-    return null;
-  }
-
-  return alerts.map((alert, index) => ({
-    id: alert.id || `alert-${index}`,
-    headline: alert.headline || "Weather advisory",
-    severity: alert.severity || "UNKNOWN",
-    source: alert.source || "Unknown source",
-    startsAt: alert.startTime || null,
-    endsAt: alert.endTime || null,
-    uri: alert.uri || null,
-  }));
-}
-
-function buildComfortScore(current: WeatherResponse["current"]) {
-  let value = 100;
-
-  value -= Math.abs(22 - current.feelsLikeC) * 3.2;
-  value -= Math.max(0, current.humidity - 72) * 0.9;
-  value -= current.rainChancePercent * 0.22;
-  value -= Math.max(0, current.windKph - 18) * 0.8;
-
-  const finalValue = Math.max(18, Math.min(100, Math.round(value)));
-
-  let label = "Prime";
-  if (finalValue < 82) label = "Easygoing";
-  if (finalValue < 66) label = "Mixed";
-  if (finalValue < 48) label = "Restless";
-
-  return {
-    value: finalValue,
-    label,
-    reason:
-      finalValue >= 66
-        ? "Temperature, humidity, and wind sit in a fairly relaxed band."
-        : "Humidity or rain pressure is starting to shape the day more strongly.",
-  };
-}
-
-function buildTemperatureTrend(
-  current: WeatherResponse["current"],
-  history24: WeatherPoint[],
-): DerivedNarrative["temperatureTrend"] {
-  const baseline = history24.at(-1)?.temperatureC ?? current.temperatureC;
-  const deltaC = Number((current.temperatureC - baseline).toFixed(1));
-
-  if (deltaC > 1.4) {
-    return {
-      direction: "rising",
-      deltaC,
-      summary: `Up ${deltaC.toFixed(1)}°C across the last hours. Lagoon air is warming.`,
-    };
-  }
-
-  if (deltaC < -1.4) {
-    return {
-      direction: "falling",
-      deltaC,
-      summary: `Down ${Math.abs(deltaC).toFixed(1)}°C from earlier. Cooler air is pushing in.`,
-    };
-  }
-
-  return {
-    direction: "steady",
-    deltaC,
-    summary: "Temperature is holding nearly flat through the latest cycle.",
-  };
-}
-
-function buildBestTimeOutside(
-  hourly24: WeatherPoint[],
-  timeZone: string,
-): DerivedNarrative["bestTimeOutside"] {
-  const candidates = hourly24
-    .filter((point) => point.isDaytime)
-    .slice(0, 12)
-    .map((point) => {
-      let score = 100;
-      score -= Math.abs(22 - point.feelsLikeC) * 4;
-      score -= point.rainChancePercent * 0.35;
-      score -= point.windKph * 0.8;
-      score -= Math.max(0, point.uvIndex - 5) * 6;
-
-      return {
-        point,
-        score: Math.round(score),
-      };
-    })
-    .sort((left, right) => right.score - left.score);
-
-  const best = candidates[0]?.point ?? hourly24[0];
-
-  return {
-    label: best ? best.label : "Any time",
-    window:
-      best && hourly24.length > 1
-        ? formatWindow(
-            best.isoTime,
-            new Date(new Date(best.isoTime).getTime() + 60 * 60 * 1000).toISOString(),
-            timeZone,
-          )
-        : "Watch conditions live",
-    reason:
-      best && best.rainChancePercent < 25
-        ? "Low rain risk and lighter wind make this the cleanest outdoor slot."
-        : "Conditions stay changeable, so this is simply the calmest available window.",
-    score: Math.max(0, candidates[0]?.score ?? 60),
-  };
-}
-
-function buildRainWindow(
-  hourly24: WeatherPoint[],
-  timeZone: string,
-): DerivedNarrative["rainWindow"] {
-  const rainyBlocks: Array<{
-    startIndex: number;
-    endIndex: number;
-    points: WeatherPoint[];
-  }> = [];
-
-  let activeStartIndex: number | null = null;
-
-  hourly24.forEach((point, index) => {
-    const rainy = point.rainChancePercent >= 30 || point.rainMm >= 0.3;
-
-    if (rainy && activeStartIndex === null) {
-      activeStartIndex = index;
-      return;
-    }
-
-    if (!rainy && activeStartIndex !== null) {
-      rainyBlocks.push({
-        startIndex: activeStartIndex,
-        endIndex: index - 1,
-        points: hourly24.slice(activeStartIndex, index),
-      });
-      activeStartIndex = null;
-    }
-  });
-
-  if (activeStartIndex !== null) {
-    rainyBlocks.push({
-      startIndex: activeStartIndex,
-      endIndex: hourly24.length - 1,
-      points: hourly24.slice(activeStartIndex),
+function hours(row: Row, now: number): Hour[] {
+  if (!Array.isArray(row.time)) return [];
+  const first = start(localDate(now));
+  const result: Hour[] = [];
+  // Interval totals, gust maxima and probabilities END at the given timestamp.
+  // Convert to the hour starting at time. Never join across a missing hour.
+  for (let i = 0; i < row.time.length - 1; i++) {
+    const time = timestamp(row.time[i]);
+    if (
+      !(time >= first && time < first + 10 * 1440 * minute) ||
+      timestamp(row.time[i + 1]) - time !== 60 * minute ||
+      time <= (result.at(-1)?.time ?? 0)
+    )
+      continue;
+    const values = conditions(row, i);
+    const chance = valid(read(row, "precipitation_probability", i + 1), 0, 100);
+    if ([values.temperature, values.wind, values.rain, chance].every((v) => v === null)) continue;
+    result.push({
+      ...values,
+      time,
+      chance,
+      uv: valid(read(row, "uv_index", i), 0),
+      visibility: valid(read(row, "visibility", i), 0),
     });
   }
+  return result;
+}
 
-  if (!rainyBlocks.length) {
-    return {
-      label: "Low rain pressure",
-      window: "Next 24 hours",
-      reason: "No meaningful rain block stands out in the next day of data.",
-      confidence: "low",
-    };
+function days(row: Row, now: number): Day[] {
+  if (!Array.isArray(row.time)) return [];
+  const result: Day[] = [];
+  const first = start(localDate(now));
+  for (const [i, date] of row.time.entries()) {
+    if (
+      typeof date !== "string" ||
+      !/^\d{4}-\d\d-\d\d$/.test(date) ||
+      !(start(date) >= first && start(date) < first + 10 * 1440 * minute) ||
+      date <= (result.at(-1)?.date ?? "")
+    )
+      continue;
+    const at = (key: string) => read(row, key, i);
+    function event(key: string) {
+      const time = timestamp(at(key));
+      return Number.isFinite(time) && localDate(time) === date ? localMinute(time) : null;
+    }
+    const min = valid(at("temperature_2m_min")),
+      max = valid(at("temperature_2m_max"));
+    if (min === null && max === null && event("sunrise") === null) continue;
+    result.push({
+      date,
+      min,
+      max,
+      code: valid(at("weather_code"), 0, 99),
+      sunrise: event("sunrise"),
+      sunset: event("sunset"),
+      rain: valid(at("precipitation_sum"), 0),
+      chance: valid(at("precipitation_probability_max"), 0, 100),
+      wind: valid(at("wind_speed_10m_max"), 0),
+      gust: valid(at("wind_gusts_10m_max"), 0),
+      uv: valid(at("uv_index_max"), 0),
+    });
   }
-
-  const strongestBlock = rainyBlocks
-    .map((block) => ({
-      ...block,
-      peakChance: Math.max(...block.points.map((point) => point.rainChancePercent)),
-      totalRainMm: block.points.reduce((sum, point) => sum + point.rainMm, 0),
-    }))
-    .sort((left, right) => {
-      if (right.peakChance !== left.peakChance) {
-        return right.peakChance - left.peakChance;
-      }
-
-      if (right.totalRainMm !== left.totalRainMm) {
-        return right.totalRainMm - left.totalRainMm;
-      }
-
-      return left.startIndex - right.startIndex;
-    })[0];
-
-  const start = strongestBlock.points[0];
-  const endIsoTime = inferWindowEnd(hourly24, strongestBlock.endIndex);
-  const peakChance = strongestBlock.peakChance;
-
-  return {
-    label: peakChance >= 60 ? "Rain likely" : "Watch for passing showers",
-    window: formatWindow(start.isoTime, endIsoTime, timeZone),
-    reason:
-      peakChance >= 60
-        ? "A coherent wet window is forming rather than isolated drizzle."
-        : "Rain signal is present, but patchy rather than locked in.",
-    confidence: peakChance >= 60 ? "high" : peakChance >= 40 ? "medium" : "low",
-  };
+  return result;
 }
 
-function buildTonightOutlook(daily10: ForecastDay[]) {
-  const tonight = daily10[0];
-
-  if (!tonight) {
-    return {
-      label: "Night outlook unavailable",
-      summary: "Daily forecast data is missing for tonight.",
-      lowTempC: 0,
-      rainChancePercent: 0,
-      windKph: 0,
-    };
-  }
-
+export function normalize(
+  data: { utc_offset_seconds?: number; current?: Row; daily?: Row; hourly?: Row },
+  now: number,
+): Weather {
+  if (data.utc_offset_seconds !== 7200) throw new Error("Unexpected time zone");
+  const time = timestamp(data.current?.time);
+  const current =
+    data.current &&
+    time <= now + 5 * minute &&
+    time >= now - 60 * minute &&
+    valid(data.current.temperature_2m) !== null
+      ? { time, ...conditions(data.current) }
+      : null;
+  const forecast = hours(data.hourly ?? {}, now);
+  const outlook = days(data.daily ?? {}, now);
+  if (!current && !outlook.length && !forecast.some((h) => h.time + 60 * minute > now))
+    throw new Error("No current data");
   return {
-    label:
-      tonight.rainChancePercent >= 50
-        ? "Wet evening"
-        : tonight.windKph >= 18
-          ? "Breezier after dark"
-          : "Calmer tonight",
-    summary:
-      tonight.rainChancePercent >= 50
-        ? `${tonight.nightDescription} with a strong shower signal after sunset.`
-        : `${tonight.nightDescription} and a softer pace once the light drops.`,
-    lowTempC: tonight.minTempC,
-    rainChancePercent: tonight.rainChancePercent,
-    windKph: tonight.windKph,
-  };
-}
-
-export function buildDerivedForecast(
-  current: WeatherResponse["current"],
-  hourly24: WeatherPoint[],
-  daily10: ForecastDay[],
-  history24: WeatherPoint[],
-  timeZone: string,
-): DerivedNarrative {
-  const today = daily10[0];
-
-  return {
-    bestTimeOutside: buildBestTimeOutside(hourly24, timeZone),
-    rainWindow: buildRainWindow(hourly24, timeZone),
-    sunriseSunset: {
-      sunrise: today?.sunrise ? formatTime(today.sunrise, timeZone) : null,
-      sunset: today?.sunset ? formatTime(today.sunset, timeZone) : null,
-      daylightHours: hoursBetween(today?.sunrise || undefined, today?.sunset || undefined),
-    },
-    temperatureTrend: buildTemperatureTrend(current, history24),
-    comfortScore: buildComfortScore(current),
-    tonightOutlook: buildTonightOutlook(daily10),
-  };
-}
-
-export function normalizeWeatherPayload(input: {
-  locationName: string;
-  latitude: number;
-  longitude: number;
-  timeZone: string;
-  source: string;
-  apiKeyMode: "demo" | "env";
-  current: GoogleCurrentConditions;
-  hourly24: GoogleHourPoint[];
-  history24: GoogleHourPoint[];
-  daily10: GoogleDailyForecast[];
-  alertsStatus: AlertsStatus;
-  alerts: GoogleAlert[] | null;
-}): WeatherResponse {
-  const currentTime = input.current.currentTime || new Date().toISOString();
-  const current = {
-    observedAt: currentTime,
-    localDateLabel: formatDateLabel(currentTime, input.timeZone),
-    localTimeLabel: formatTime(currentTime, input.timeZone),
-    temperatureC: toOneDecimal(input.current.temperature?.degrees),
-    feelsLikeC: toOneDecimal(input.current.feelsLikeTemperature?.degrees),
-    dayHighC: toOneDecimal(input.current.currentConditionsHistory?.maxTemperature?.degrees),
-    dayLowC: toOneDecimal(input.current.currentConditionsHistory?.minTemperature?.degrees),
-    temperatureChangeC: toOneDecimal(
-      input.current.currentConditionsHistory?.temperatureChange?.degrees,
-    ),
-    description:
-      input.current.weatherCondition?.description?.text || "Unspecified conditions",
-    conditionType: input.current.weatherCondition?.type || "UNKNOWN",
-    iconUrl: iconBaseUriToUrl(input.current.weatherCondition?.iconBaseUri),
-    isDaytime: Boolean(input.current.isDaytime),
-    humidity: round(input.current.relativeHumidity),
-    uvIndex: round(input.current.uvIndex),
-    rainChancePercent: round(input.current.precipitation?.probability?.percent),
-    rainMm: toOneDecimal(input.current.precipitation?.qpf?.quantity),
-    windKph: round(input.current.wind?.speed?.value),
-    windGustKph: round(input.current.wind?.gust?.value),
-    windDirection: input.current.wind?.direction?.cardinal || "CALM",
-    visibilityKm: toOneDecimal(input.current.visibility?.distance),
-    pressureMb: toOneDecimal(input.current.airPressure?.meanSeaLevelMillibars),
-    cloudCover: round(input.current.cloudCover),
-  };
-
-  const hourly24 = input.hourly24.map((point) => mapHourPoint(point, input.timeZone));
-  const history24 = input.history24.map((point) => mapHourPoint(point, input.timeZone));
-  const daily10 = input.daily10.map((point) => mapDailyPoint(point, input.timeZone));
-
-  return {
-    meta: {
-      locationName: input.locationName,
-      coordinates: {
-        latitude: input.latitude,
-        longitude: input.longitude,
-      },
-      timeZone: input.timeZone,
-      generatedAt: new Date().toISOString(),
-      source: input.source,
-      apiKeyMode: input.apiKeyMode,
-    },
+    meta: { source: "Open-Meteo", timeZone: zone, fetched: now },
     current,
-    hourly24,
-    history24,
-    daily10,
-    alertsStatus: input.alertsStatus,
-    alerts: mapAlerts(input.alerts, input.alertsStatus),
-    derived: buildDerivedForecast(current, hourly24, daily10, history24, input.timeZone),
+    hours: forecast,
+    days: outlook,
   };
 }

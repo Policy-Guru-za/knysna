@@ -19,8 +19,7 @@ const playfairDisplay = Playfair_Display({
 
 export const metadata: Metadata = {
   title: "Knysna Weather",
-  description:
-    "Live weather, hourly forecasts, and lagoon tides for Knysna, South Africa.",
+  description: "Weather, hourly forecasts and estimated lagoon tides for Knysna, South Africa.",
 };
 
 export const viewport: Viewport = {
@@ -36,10 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${playfairDisplay.variable} h-full antialiased`}
-    >
+    <html lang="en-ZA" className={`${inter.variable} ${playfairDisplay.variable} h-full antialiased`}>
       <body className="min-h-full">
         {children}
         <Script

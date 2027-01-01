@@ -1,28 +1,21 @@
-import { getKnysnaWeather } from "@/lib/weather/service";
+import { complete, getKnysnaWeather } from "@/lib/weather/service";
+import { localMinute } from "@/lib/time";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const payload = await getKnysnaWeather();
-
-    return Response.json(payload, {
-      headers: {
-        "Cache-Control":
-          "public, max-age=0, s-maxage=900, stale-while-revalidate=1800",
-      },
+    const data = await getKnysnaWeather();
+    const age = Math.floor((Date.now() - data.meta.fetched) / 1000);
+    const ttl = Math.max(0, (complete(data) ? 600 : 60) - age);
+    const maxAge = Math.min(ttl, Math.max(0, (1439 - localMinute(Date.now())) * 60));
+    return Response.json(data, {
+      headers: { "Cache-Control": "public, max-age=0, s-maxage=" + maxAge },
     });
-  } catch (error) {
+  } catch {
     return Response.json(
-      {
-        error: "Unable to load live weather for Knysna right now.",
-        detail:
-          error instanceof Error ? error.message : "Unexpected upstream failure.",
-      },
-      {
-        status: 502,
-      },
+      { error: "Weather unavailable. Please try again." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

@@ -1,77 +1,43 @@
-export type TideEventKind = "high" | "low";
-export type TideMarkerKind = "sunrise" | "sunset" | "moonrise" | "moonset";
-export type TidePhase = "rising" | "falling" | "turning-soon";
-
 export type TideEvent = {
-  kind: TideEventKind;
-  isoTime: string;
-  timeLabel: string;
-  shortLabel: string;
-  heightM: number;
-  minutes: number;
-};
-
-export type TideMarker = {
-  kind: TideMarkerKind;
+  kind: "high" | "low";
   isoTime: string;
   timeLabel: string;
   minutes: number;
-};
-
-export type TideCurvePoint = {
-  minuteOfDay: number;
-  timeLabel: string;
   heightM: number;
 };
 
 export type TideDay = {
   isoDate: string;
-  label: string;
-  shortLabel: string;
-  displayDate: string;
-  highs: TideEvent[];
-  lows: TideEvent[];
-  markers: TideMarker[];
+  events: TideEvent[];
   rangeM: number;
-  chartPoints: TideCurvePoint[];
-  summary: string;
-};
-
-export type TideDerived = {
-  currentHeightM: number;
-  currentMinuteOfDay: number;
-  phase: TidePhase;
-  nextTurn: {
-    kind: TideEventKind;
-    isoTime: string;
-    timeLabel: string;
-    heightM: number;
-    countdownMinutes: number;
-  };
-  todayRangeM: number;
-  rangeTrend: {
-    direction: "widening" | "narrowing" | "steady";
-    deltaM: number;
-    summary: string;
-  };
-  floodDurationMinutes: number;
-  ebbDurationMinutes: number;
-  morningHighDeltaM: number;
-  lowDeltaM: number;
-  narrative: string;
+  levels: number[]; // Every ten minutes including the following midnight
 };
 
 export type TideResponse = {
   meta: {
     locationName: string;
     timeZone: string;
+    activeDate: string;
     generatedAt: string;
     source: string;
     sourceUrl: string;
-    chartDatumMeters: number;
-    activeDate: string;
     note: string;
+    chartDatumMeters: null;
   };
   days: TideDay[];
-  derived: TideDerived;
+  derived: {
+    nextTurn: TideEvent & { countdownMinutes: number };
+    currentHeightM: number;
+    phase: "rising" | "falling";
+  };
 };
+
+export function level(day: TideDay, minutes: number) {
+  const i = Math.floor(minutes / 10);
+  const a = day.levels[i];
+  return a + (((day.levels[i + 1] ?? a) - a) * (minutes % 10)) / 10;
+}
+
+export function nextTurn(days: TideDay[], ms: number) {
+  return days.flatMap((day) => day.events).find((e) => Date.parse(e.isoTime) > ms);
+}
