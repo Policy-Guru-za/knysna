@@ -27,42 +27,66 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("selects a turn and navigates the shared chart with a keyboard", async ({ page }) => {
+test("only a horizontal drag changes the chart by pointer", async ({ page, hasTouch }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Knysna", exact: true })).toBeVisible();
   await expect(page.locator(".columns")).toBeVisible();
-  const turn = page.locator(".turns button").nth(1);
-  await turn.click();
-  await expect(turn).toHaveAttribute("aria-pressed", "true");
-  const time = await page.locator(".time-controls strong").innerText();
-  await page.getByRole("slider").press("ArrowRight");
-  await expect(page.locator(".time-controls strong")).not.toHaveText(time);
+  const section = page.locator("#tides");
+  const time = section.locator(".chart-readout strong");
+  await expect(section.locator("button, select")).toHaveCount(0);
+  await expect(section).not.toContainText("Tap or drag");
   await page.getByRole("slider").press("Home");
-  await expect(turn).toHaveAttribute("aria-pressed", "false");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await expect(time).toHaveText("00:00");
+  await section.locator(".turns li").nth(1).click();
+  const graph = section.locator(".graph");
+  await graph.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const box = (await graph.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const x = (fraction: number) => box.x + box.width * fraction;
+  if (hasTouch) {
+    await page.touchscreen.tap(x(0.25), y);
+    await expect(time).toHaveText("00:00");
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: x(0.25), y }],
+    });
+    for (const fraction of [0.3, 0.4, 0.5]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x(fraction), y }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+  } else {
+    await page.mouse.click(x(0.25), y);
+    await expect(time).toHaveText("00:00");
+    await page.mouse.down();
+    await page.mouse.move(x(0.5), y, { steps: 4 });
+    await page.mouse.up();
+  }
+  await expect(time).toHaveText("12:00");
+  await expect(section.locator(".chart-readout dd").last()).toHaveText("15%");
+  await expect(section.locator(".chart-readout dd").nth(1)).toContainText(" m");
 });
 
-test("keeps the day and reset controls in Tides, including on the last day", async ({ page }) => {
+test("keeps keyboard and accessible time selection without a chart toolbar", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".columns")).toBeVisible();
   await expect(page.locator("nav a")).toHaveText(["Now", "Hours", "Tides", "Days"]);
   await expect(page.locator("#plan, #landmarks")).toHaveCount(0);
-  const section = page.locator("#tides");
-  const day = section.getByRole("combobox", { name: "Forecast day" });
-  const reset = section.getByRole("button", { name: "Back to now" });
-  const today = await day.inputValue();
-  await expect(day.locator("option")).toHaveCount(10);
-  await day.selectOption({ index: 9 });
-  await expect(section.locator(".turns button").first()).toBeVisible();
-  await expect(section.locator(".time-controls strong")).toHaveText("12:00");
-  await section.getByRole("button", { name: "Next hour" }).click();
-  await expect(section.locator(".time-controls strong")).toHaveText("13:00");
-  await reset.click();
-  await expect(day).toHaveValue(today);
-  const clock = (await page.locator("header p").innerText()).match(/(\d{2}:\d{2}) SAST/);
-  await expect(section.locator(".time-controls strong")).toHaveText(clock![1]);
+  const time = page.locator(".chart-readout strong");
+  const slider = page.getByRole("slider");
+  await slider.press("Home");
+  await slider.press("ArrowRight");
+  await expect(time).toHaveText("01:00");
+  await expect(slider).toHaveAttribute("aria-valuetext", /01:00, estimated tide/);
+  await page.locator(".facts summary").click();
+  await page.getByLabel(/Tide chart time/).fill("14:35");
+  await expect(time).toHaveText("14:35");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
 });
 
 test("restores a shared comparison and opens the selected tide day", async ({ page }) => {
@@ -75,7 +99,8 @@ test("restores a shared comparison and opens the selected tide day", async ({ pa
     .getByRole("button", { name: /View tides for/ })
     .last()
     .click();
-  await expect(page.getByRole("combobox", { name: "Forecast day" })).toHaveValue(chosen);
+  await expect(page.locator("#tides time")).toHaveAttribute("datetime", chosen);
+  await expect(page.locator(".chart-readout strong")).toHaveText("12:00");
   await expect(page.locator("#tides")).toBeFocused();
 });
 
@@ -83,7 +108,7 @@ test("a weather outage preserves the local tide chart", async ({ page }) => {
   await page.route("**/api/weather/knysna", (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto("/");
   await expect(page.getByText("Current weather unavailable.", { exact: false })).toBeVisible();
-  await expect(page.locator(".turns button").first()).toBeVisible();
+  await expect(page.locator(".turns li").first()).toBeVisible();
 });
 
 test("follows a broad high across SAST midnight, then shows the next turn", async ({ page }) => {
@@ -98,13 +123,12 @@ test("follows a broad high across SAST midnight, then shows the next turn", asyn
   const summary = page.locator('.summary a[href="#tides"]');
   await expect(summary).toContainText("23:20–00:10");
   await summary.click();
-  await expect(page.locator(".turns [aria-pressed=true]")).toContainText("overnight");
-  await page.getByRole("button", { name: "Back to now" }).click();
+  await expect(page.locator(".turns [aria-current=time]")).toContainText("overnight");
   await page.clock.fastForward(35 * minute);
   await expect(summary).toContainText("Near high water until 00:10");
   await page.clock.fastForward(15 * minute);
-  await expect(page.getByRole("combobox", { name: "Forecast day" })).toHaveValue("2027-01-02");
-  await expect(page.locator(".turns button").first()).toContainText("Until 00:10");
+  await expect(page.locator("#tides time")).toHaveAttribute("datetime", "2027-01-02");
+  await expect(page.locator(".turns li").first()).toContainText("Until 00:10");
   await expect(summary).toContainText("Near high water until 00:10");
   await page.clock.fastForward(10 * minute);
   await expect(summary).toContainText("low tide 05:26");

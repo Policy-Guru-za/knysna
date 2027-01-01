@@ -109,15 +109,12 @@ export function Dashboard({
   const tide = tides.find((t) => t.isoDate === active);
   const cursor = selected?.date === active ? selected.at : localMinute(now);
   const hours = data?.hours.filter((h) => localDate(h.time) === active) ?? [];
-  const dates = [
-    ...new Set([today, ...tides.map((d) => d.isoDate), ...days.map((d) => d.date)]),
-  ].sort();
   const hasPair =
     pair.length === 2 && pair[0] !== pair[1] && pair.every((date) => days.some((d) => d.date === date));
   const first = hasPair ? days.find((d) => d.date === pair[0]) : days[0];
   const second = hasPair ? days.find((d) => d.date === pair[1]) : days[1];
   const focus: Focus = (date, at, jump = false) => {
-    setSelected({ date, at });
+    setSelected(jump && date === today && at === localMinute(now) ? undefined : { date, at });
     if (jump) showChart();
   };
   const choose = (a: string, b: string) => {
@@ -182,11 +179,7 @@ export function Dashboard({
           day={day}
           hours={hours}
           cursor={cursor}
-          dates={dates}
-          today={today}
-          changeDay={(d) => (d === today ? setSelected(undefined) : focus(d, 720))}
           select={(m) => focus(active, Math.min(1439, Math.max(0, m)))}
-          reset={() => setSelected(undefined)}
         />
         <section id="forecast" className="segment" aria-label="Compare days">
           {first && second ? (

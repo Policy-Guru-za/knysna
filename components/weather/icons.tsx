@@ -10,7 +10,6 @@ const paths = {
   expand: "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
   close: "M5 5l14 14M5 19 19 5",
   next: "m9 5 7 7-7 7",
-  prev: "m15 5-7 7 7 7",
   link: "M6 18 18 6M7 6h11v11",
   arrow: "M3 12h18m-7-7 7 7-7 7",
   down: "m5 9 7 7 7-7",

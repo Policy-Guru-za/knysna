@@ -160,30 +160,45 @@ export function Conditions({
           Using the previous tide table. <button onClick={retry}>Retry</button>
         </p>
       )}
-      {data && (
+      {(data || tides.length > 0) && (
         <details className="facts">
           <summary>
-            Weather details <span>Updated {clock(localMinute(data.meta.fetched))} SAST</span>
+            {data ? "Weather details" : "Tide details"}
+            {data && <span>Updated {clock(localMinute(data.meta.fetched))} SAST</span>}
             <Icon name="down" size={16} />
           </summary>
-          <dl className="facts-grid">
-            {[
-              ["As of", current ? clock(localMinute(current.time)) : "–"],
-              ["Humidity", percent(current?.humidity)],
-              ["UV index", value(hours[0]?.uv, "", 1)],
-              ["Cloud cover", percent(current?.cloud)],
-              ["Pressure", value(current?.pressure, " hPa")],
-              [
-                "Visibility",
-                hours[0]?.visibility != null ? value(hours[0].visibility / 1000, " km", 1) : "–",
-              ],
-            ].map(([name, v]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          {data && (
+            <dl className="facts-grid">
+              {[
+                ["As of", current ? clock(localMinute(current.time)) : "–"],
+                ["Humidity", percent(current?.humidity)],
+                ["UV index", value(hours[0]?.uv, "", 1)],
+                ["Cloud cover", percent(current?.cloud)],
+                ["Pressure", value(current?.pressure, " hPa")],
+                [
+                  "Visibility",
+                  hours[0]?.visibility != null ? value(hours[0].visibility / 1000, " km", 1) : "–",
+                ],
+              ].map(([name, v]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <label className="row chart-time">
+            Tide chart time · {dayLabel(active)}
+            <input
+              type="time"
+              aria-controls="tides"
+              value={clock(cursor)}
+              onChange={(e) => {
+                const at = e.currentTarget.valueAsNumber / minute;
+                if (Number.isFinite(at)) focus(active, at);
+              }}
+            />
+          </label>
         </details>
       )}
       <div id="hourly">

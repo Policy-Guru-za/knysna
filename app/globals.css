@@ -152,8 +152,7 @@ h3 {
 .row,
 .inline,
 .sunline,
-summary,
-.day-picker {
+summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -349,6 +348,20 @@ nav a {
   color: var(--muted);
   font-size: var(--xs);
 }
+.chart-time {
+  border-top: 1px solid var(--line);
+  padding-block: var(--s2);
+}
+.chart-time input {
+  min-height: var(--target);
+  padding-inline: var(--s2);
+  font: inherit;
+  font-size: var(--body);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: var(--small);
+}
 .facts-grid,
 .readings dl {
   display: grid;
@@ -470,58 +483,24 @@ select {
 }
 .tide-header p,
 .no-hour,
-.day-picker label,
 .lagoon dt,
-.hour-steps,
 .turns span,
 .key {
   color: var(--pale);
   font-size: var(--sm);
 }
-.tide-header {
-  gap: var(--s4);
-  align-items: flex-end;
+.tide-header time {
+  color: var(--pale);
+  font-size: var(--note);
 }
 .tide-header p {
   margin-top: var(--s1);
 }
-.day-picker {
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: var(--s2) var(--s4);
-}
-.day-picker select {
-  color-scheme: dark;
-  color: var(--white);
-  background: var(--deep);
-  border-color: var(--water);
-}
-.day-picker label {
-  min-width: 0;
-  flex: 1 1 8rem;
-}
-.day-picker .inline {
-  color: var(--sun);
+.timeline {
+  margin-top: var(--s4);
 }
 .high-time {
   display: block;
-}
-.hour-steps,
-.hour-steps button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s1);
-}
-.hour-steps {
-  text-align: center;
-  margin-block: var(--s2);
-}
-.hour-steps button {
-  color: var(--sun);
-  min-width: var(--target);
-  flex: none;
-  white-space: nowrap;
 }
 .chart {
   container-type: inline-size;
@@ -564,7 +543,8 @@ select {
 .plot {
   position: relative;
   touch-action: pan-y pinch-zoom;
-  cursor: crosshair;
+  cursor: ew-resize;
+  -webkit-user-select: none;
   user-select: none;
 }
 .plot input {
@@ -642,9 +622,10 @@ select {
   display: flex;
   flex-wrap: wrap;
   border-block: 1px solid #ffffff40;
-  margin-top: var(--s5);
+  margin: var(--s5) 0 0;
+  padding: 0;
 }
-.turns button {
+.turns li {
   flex: 1 1 4rem;
   display: grid;
   justify-items: center;
@@ -658,7 +639,7 @@ select {
 .turns .broad strong {
   color: var(--water);
 }
-.turns button[aria-pressed="true"] {
+.turns li[aria-current="time"] {
   box-shadow: inset 0 3px var(--sun);
   background: #ffffff0d;
 }
@@ -753,28 +734,24 @@ footer a {
   color: var(--lagoon);
 }
 @media (max-width: 759px) {
-  .day-picker {
-    width: 100%;
-    column-gap: var(--s6);
-  }
   .turns .broad strong {
     font-size: var(--body);
   }
-  .turns:has(.broad ~ .broad) button {
+  .turns:has(.broad ~ .broad) li {
     flex-basis: 50%;
   }
   @container (min-width: 21em) {
-    .turns:has(.broad):has(button:nth-child(3):last-child) button {
+    .turns:has(.broad):has(li:nth-child(3):last-child) li {
       flex-basis: calc(100% / 3);
     }
   }
   @container (max-width: 20em) {
-    .turns:has(.broad) button {
+    .turns:has(.broad) li {
       flex-basis: 50%;
     }
   }
   @container (max-width: 15em) {
-    .turns:has(.broad) button {
+    .turns:has(.broad) li {
       flex-basis: 100%;
       border-top: 1px solid #ffffff40;
     }
@@ -892,20 +869,13 @@ footer a {
     padding: 0;
     row-gap: var(--s6);
   }
-  .hour-steps {
-    margin-top: 0;
-  }
-  .day-picker {
-    min-width: min(100%, 17rem);
-    column-gap: var(--s6);
-  }
-  .turns button {
+  .turns li {
     padding: var(--s4) var(--s1);
   }
   .turns .broad {
     flex-basis: 8rem;
   }
-  .turns button + button {
+  .turns li + li {
     border-left: 1px solid #ffffff40;
   }
   .segment {
@@ -974,7 +944,7 @@ footer a {
     padding: var(--s10);
   }
   @container (min-width: 54em) {
-    .turns:not(:has(.broad ~ .broad)) button {
+    .turns:not(:has(.broad ~ .broad)) li {
       grid-template-columns: repeat(3, auto);
       justify-content: center;
       align-items: center;

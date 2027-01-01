@@ -12,10 +12,6 @@ type Props = {
   hours: Hour[];
   cursor: number;
   select: (time: number) => void;
-  reset: () => void;
-  dates: string[];
-  today: string;
-  changeDay: (date: string) => void;
 };
 function eventTime(n?: number | null) {
   return n == null ? "–" : clock(n);
@@ -26,7 +22,7 @@ function heightLabel(n: number) {
 
 function Plot({ tide, day, hours, cursor, select, hour }: Props & { hour?: Hour }) {
   const key = useId();
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; started: boolean } | null>(null);
   const x = (m: number) => (100 * m) / 1440 + "%";
   const points = tide?.levels.map((v, i) => i * 10 + "," + (60 - v * 45)).join(" ");
   const daylight = day?.sunrise != null && day.sunset != null;
@@ -48,47 +44,40 @@ function Plot({ tide, day, hours, cursor, select, hour }: Props & { hour?: Hour 
     .filter(Boolean)
     .join(", ");
   return (
-    <div className="time-controls">
-      <div className="hour-steps">
-        <button
-          aria-label="−1 h, Previous hour"
-          disabled={cursor === 0}
-          onClick={() => select(cursor - 60)}
-        >
-          <Icon name="prev" size={16} /> −1 h
-        </button>
-        <span>Tap or drag the chart</span>
-        <button
-          aria-label="+1 h, Next hour"
-          disabled={cursor === 1439}
-          onClick={() => select(cursor + 60)}
-        >
-          +1 h <Icon name="next" size={16} />
-        </button>
-      </div>
+    <>
       <div
         className="plot"
         onPointerDown={(e) => {
-          if (!e.isPrimary || e.button !== 0) return;
-          drag.current = { x: e.clientX, y: e.clientY };
-          e.currentTarget.setPointerCapture(e.pointerId);
-          if (e.pointerType === "mouse") move(e.clientX, e.currentTarget);
-        }}
-        onPointerMove={(e) => {
-          if (!e.isPrimary || !drag.current) return;
-          const dx = Math.abs(e.clientX - drag.current.x),
-            dy = Math.abs(e.clientY - drag.current.y);
-          if (dy > dx && dy > 6) {
+          if (!e.isPrimary) {
             drag.current = null;
             return;
           }
-          if (dx > 5) move(e.clientX, e.currentTarget);
+          if (e.button !== 0) return;
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, started: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const gesture = drag.current;
+          if (!gesture || gesture.id !== e.pointerId) return;
+          if (!gesture.started) {
+            const dx = Math.abs(e.clientX - gesture.x);
+            const dy = Math.abs(e.clientY - gesture.y);
+            if (Math.max(dx, dy) < 6) return;
+            if (dy >= dx) {
+              drag.current = null;
+              return;
+            }
+            gesture.started = true;
+          }
+          move(e.clientX, e.currentTarget);
         }}
         onPointerUp={(e) => {
-          if (e.isPrimary && drag.current) move(e.clientX, e.currentTarget);
+          if (drag.current?.id !== e.pointerId) return;
+          if (drag.current.started) move(e.clientX, e.currentTarget);
           drag.current = null;
         }}
         onPointerCancel={() => (drag.current = null)}
+        onLostPointerCapture={() => (drag.current = null)}
       >
         <input
           aria-label="Time on the tide chart"
@@ -243,12 +232,12 @@ function Plot({ tide, day, hours, cursor, select, hour }: Props & { hour?: Hour 
           .filter(Boolean)
           .join(" · ")}
       </p>
-    </div>
+    </>
   );
 }
 
 export function Timeline(props: Props) {
-  const { day, tide, cursor, hours, select, date, today, dates, changeDay } = props;
+  const { day, tide, cursor, hours, date } = props;
   const turns = tide ? turnsOn(tide) : [];
   const sun =
     day?.sunrise != null && day.sunset != null
@@ -259,26 +248,12 @@ export function Timeline(props: Props) {
   const h = hours.find((h) => localMinute(h.time) === Math.floor(cursor / 60) * 60);
   return (
     <section id="tides" className="lagoon" aria-labelledby="chart-title" tabIndex={-1}>
-      <div className="row tide-header">
-        <div>
+      <div className="tide-header">
+        <div className="row">
           <h2 id="chart-title">Tides at the Heads</h2>
-          <p>Estimate from past lagoon gauge readings</p>
+          <time dateTime={date}>{dayLabel(date)}</time>
         </div>
-        <div className="day-picker">
-          <label>
-            Forecast day
-            <select value={date} onChange={(e) => changeDay(e.target.value)}>
-              {dates.map((d) => (
-                <option key={d} value={d}>
-                  {d === today ? "Today" : dayLabel(d)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="inline" onClick={props.reset}>
-            <Icon name="hours" size={16} /> Back to now
-          </button>
-        </div>
+        <p>Estimate from past lagoon gauge readings</p>
       </div>
       <div className="timeline">
         <div className="chart">
@@ -317,18 +292,18 @@ export function Timeline(props: Props) {
         </div>
       </div>
       {tide && (
-        <div className="turns">
+        <ul className="turns" aria-label="High and low tides">
           {turns.map((event) => {
             const range = plotWindow(tide, event);
-            const time = range?.from ?? event.minutes;
-            const selected = range ? cursor >= range.from && cursor <= range.to : cursor === time;
+            const selected = range
+              ? cursor >= range.from && cursor <= range.to
+              : cursor === event.minutes;
             const overnight = event.window && event.window.end.slice(0, 10) > date;
             return (
-              <button
+              <li
                 key={event.isoTime}
                 className={event.window ? "broad" : undefined}
-                onClick={() => select(time)}
-                aria-pressed={selected}
+                aria-current={selected ? "time" : undefined}
               >
                 <span>
                   {event.kind === "high" ? "High" : "Low"}
@@ -336,10 +311,10 @@ export function Timeline(props: Props) {
                 </span>
                 <strong>{turnLabel(event, date)}</strong>
                 <span>{heightLabel(event.heightM)}</span>
-              </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </section>
   );
