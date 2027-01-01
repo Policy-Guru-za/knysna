@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { clock, dayLabel } from "@/lib/time";
 import { turnLabel, turnsOn, type TideDay } from "@/lib/tides/types";
 import type { Day, Value } from "@/lib/weather/types";
@@ -64,6 +64,23 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
     window.setTimeout(() => setStatus(""), 3500);
   }
   const select = (date: string) => choose(date === first.date ? second.date : first.date, date);
+  const pair = [first, second];
+  const pairTides = pair.map((day) => tides.find((t) => t.isoDate === day.date));
+  const time = (v: Value) => (v === null ? "–" : clock(v));
+  function metric(label: string, reading: (day: Day, tide?: TideDay) => ReactNode) {
+    return (
+      <tr>
+        {pair.map((day, i) => (
+          <td key={i}>
+            <dl>
+              <dt>{label}</dt>
+              <dd>{reading(day, pairTides[i])}</dd>
+            </dl>
+          </td>
+        ))}
+      </tr>
+    );
+  }
   return (
     <div className="compare">
       <ForecastList days={days} today={today} active={second.date} choose={select} />
@@ -81,15 +98,21 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
           </p>
         )}
         <p className="difference">{summary}</p>
-        <div className="columns">
-          {[first, second].map((d, i) => {
-            const tide = tides.find((t) => t.isoDate === d.date);
-            const time = (v: Value) => (v === null ? "–" : clock(v));
-            return (
-              <div key={i}>
-                <label>
-                  {i === 0 ? "Reference" : "Compare with"}
+        <table className="columns" aria-labelledby="compare-title">
+          <thead>
+            <tr>
+              <td>
+                <label htmlFor="reference-day">Reference</label>
+              </td>
+              <td>
+                <label htmlFor="compare-day">Compare with</label>
+              </td>
+            </tr>
+            <tr>
+              {pair.map((d, i) => (
+                <th scope="col" key={i}>
                   <select
+                    id={i ? "compare-day" : "reference-day"}
                     value={d.date}
                     onChange={(e) =>
                       i
@@ -106,75 +129,69 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
                       </option>
                     ))}
                   </select>
-                </label>
-                <p className="sky">
-                  <Sky code={d.code} />
-                  {condition(d.code)}
-                </p>
-                <dl>
-                  <div>
-                    <dt>Low to high</dt>
-                    <dd>
-                      {degrees(d.min)} – {degrees(d.max)}
-                      <Scale from={d.min} to={d.max} min={low} max={high} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Peak wind</dt>
-                    <dd>
-                      {speed(d.wind)}
-                      <Scale from={0} to={d.wind} min={0} max={maxWind} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Gusts</dt>
-                    <dd>{speed(d.gust)}</dd>
-                  </div>
-                  <div>
-                    <dt>Peak rain chance</dt>
-                    <dd>{percent(d.chance)}</dd>
-                  </div>
-                  <div>
-                    <dt>Total rain</dt>
-                    <dd>{value(d.rain, " mm", 1)}</dd>
-                  </div>
-                  <div>
-                    <dt>Daylight</dt>
-                    <dd>
-                      {time(d.sunrise)} – {time(d.sunset)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Est. highs at the Heads</dt>
-                    <dd>
-                      {tide
-                        ? turnsOn(tide)
-                            .filter((e) => e.kind === "high")
-                            .map((e) => (
-                              <span className="high-time" key={e.isoTime}>
-                                {turnLabel(e, d.date)}
-                                {e.window && e.window.end.slice(0, 10) > d.date ? " overnight" : ""}
-                              </span>
-                            ))
-                        : "Unavailable"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Est. tide range</dt>
-                    <dd>{value(tide?.rangeM, " m", 2)}</dd>
-                  </div>
-                </dl>
-                <button
-                  className="inline"
-                  onClick={() => open(d.date)}
-                  aria-label={"View tides for " + dayLabel(d.date)}
-                >
-                  View tides <Icon name="arrow" size={16} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              {pair.map((d, i) => (
+                <td key={i}>
+                  <p className="sky">
+                    <Sky code={d.code} />
+                    {condition(d.code)}
+                  </p>
+                </td>
+              ))}
+            </tr>
+            {metric("Low to high", (d) => (
+              <>
+                {degrees(d.min)} – {degrees(d.max)}
+                <Scale from={d.min} to={d.max} min={low} max={high} />
+              </>
+            ))}
+            {metric("Peak wind", (d) => (
+              <>
+                {speed(d.wind)}
+                <Scale from={0} to={d.wind} min={0} max={maxWind} />
+              </>
+            ))}
+            {metric("Gusts", (d) => speed(d.gust))}
+            {metric("Peak rain chance", (d) => percent(d.chance))}
+            {metric("Total rain", (d) => value(d.rain, " mm", 1))}
+            {metric("Daylight", (d) => (
+              <>
+                {time(d.sunrise)} – {time(d.sunset)}
+              </>
+            ))}
+            {metric("Est. highs at the Heads", (d, tide) =>
+              tide
+                ? turnsOn(tide)
+                    .filter((e) => e.kind === "high")
+                    .map((e) => (
+                      <span className="high-time" key={e.isoTime}>
+                        {turnLabel(e, d.date)}
+                        {e.window && e.window.end.slice(0, 10) > d.date ? " overnight" : ""}
+                      </span>
+                    ))
+                : "Unavailable",
+            )}
+            {metric("Est. tide range", (_, tide) => value(tide?.rangeM, " m", 2))}
+            <tr>
+              {pair.map((d, i) => (
+                <td key={i}>
+                  <button
+                    className="inline"
+                    onClick={() => open(d.date)}
+                    aria-label={"View tides for " + dayLabel(d.date)}
+                  >
+                    View tides <Icon name="arrow" size={16} />
+                  </button>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   );

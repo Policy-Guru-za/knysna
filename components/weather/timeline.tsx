@@ -24,7 +24,7 @@ function heightLabel(n: number) {
   return (n > 0 ? "+" : "") + value(n, " m", 2);
 }
 
-function Plot({ tide, day, hours, cursor, select }: Props) {
+function Plot({ tide, day, hours, cursor, select, hour }: Props & { hour?: Hour }) {
   const key = useId();
   const drag = useRef<{ x: number; y: number } | null>(null);
   const x = (m: number) => (100 * m) / 1440 + "%";
@@ -32,21 +32,40 @@ function Plot({ tide, day, hours, cursor, select }: Props) {
   const daylight = day?.sunrise != null && day.sunset != null;
   const move = (clientX: number, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    select(Math.max(0, Math.min(1439, Math.round(((clientX - r.left) / r.width) * 96) * 15)));
+    select(Math.round(((clientX - r.left) / r.width) * 1440));
   };
-  const hour = hours.find((h) => Math.floor(localMinute(h.time) / 60) === Math.floor(cursor / 60));
+  const height = tide ? level(tide, cursor) : null;
+  const tideText = height === null ? "–" : heightLabel(height);
+  const rainText = percent(hour?.chance);
   const info = [
     clock(cursor),
-    tide && heightLabel(level(tide, cursor)),
+    height === null ? "tide unavailable" : "estimated tide " + tideText,
     hour && degrees(hour.temperature),
-    hour && "rain " + percent(hour.chance),
+    hour?.chance == null ? "rain chance unavailable" : "rain chance " + rainText,
     hour && "wind " + speed(hour.wind),
     hour && "gusts " + speed(hour.gust),
   ]
     .filter(Boolean)
     .join(", ");
   return (
-    <div>
+    <div className="time-controls">
+      <div className="hour-steps">
+        <button
+          aria-label="−1 h, Previous hour"
+          disabled={cursor === 0}
+          onClick={() => select(cursor - 60)}
+        >
+          <Icon name="prev" size={16} /> −1 h
+        </button>
+        <span>Tap or drag the chart</span>
+        <button
+          aria-label="+1 h, Next hour"
+          disabled={cursor === 1439}
+          onClick={() => select(cursor + 60)}
+        >
+          +1 h <Icon name="next" size={16} />
+        </button>
+      </div>
       <div
         className="plot"
         onPointerDown={(e) => {
@@ -87,104 +106,131 @@ function Plot({ tide, day, hours, cursor, select }: Props) {
             }
           }}
         />
-        <svg viewBox="0 0 1440 178" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id={key} x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--water)" stopOpacity=".52" />
-              <stop offset="1" stopColor="var(--water)" stopOpacity=".04" />
-            </linearGradient>
-          </defs>
-          {daylight && (
-            <rect
-              x={day.sunrise!}
-              width={day.sunset! - day.sunrise!}
-              height={178}
-              fill="var(--sun)"
-              opacity=".10"
-            />
-          )}
-          {tide &&
-            turnsOn(tide).map((event) => {
-              const range = plotWindow(tide, event);
-              return (
-                range && (
-                  <g
-                    key={event.isoTime}
-                    transform={"translate(" + range.from + " 0)"}
-                    fill="var(--water)"
-                  >
-                    <rect width={range.to - range.from} height={120} opacity=".23" />
-                    <rect width={range.to - range.from} height={3} />
-                  </g>
-                )
-              );
-            })}
-          {[360, 720, 1080].map((m) => (
-            <path
-              key={m}
-              d={"M" + m + " 0v178"}
-              stroke="var(--pale)"
-              opacity=".28"
-              strokeDasharray="2 5"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-          {[60, 120, 154].map((h) => (
-            <path
-              key={h}
-              d={"M0 " + h + "h1440"}
-              stroke="var(--pale)"
-              opacity=".25"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-          {points && (
-            <>
-              <polygon fill={"url(#" + key + ")"} points={"0,120 " + points + " 1440,120"} />
-              <polyline
-                points={points}
-                stroke="var(--water)"
-                strokeWidth="2.5"
-                fill="none"
+        <dl
+          className="chart-readout"
+          aria-live="polite"
+          aria-atomic="true"
+          style={{ left: "clamp(0px, " + x(cursor) + " - var(--width) / 2, 100% - var(--width))" }}
+        >
+          <div>
+            <dt>Time</dt>
+            <dd>
+              <strong>{clock(cursor)}</strong>
+            </dd>
+          </div>
+          <div>
+            <dt>Est. tide</dt>
+            <dd>{tideText}</dd>
+          </div>
+          <div>
+            <dt>Rain chance</dt>
+            <dd>{rainText}</dd>
+          </div>
+        </dl>
+        <div className="graph">
+          <svg viewBox="0 0 1440 178" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id={key} x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="var(--water)" stopOpacity=".52" />
+                <stop offset="1" stopColor="var(--water)" stopOpacity=".04" />
+              </linearGradient>
+            </defs>
+            {daylight && (
+              <rect
+                x={day.sunrise!}
+                width={day.sunset! - day.sunrise!}
+                height={178}
+                fill="var(--sun)"
+                opacity=".10"
+              />
+            )}
+            {tide &&
+              turnsOn(tide).map((event) => {
+                const range = plotWindow(tide, event);
+                return (
+                  range && (
+                    <g
+                      key={event.isoTime}
+                      transform={"translate(" + range.from + " 0)"}
+                      fill="var(--water)"
+                    >
+                      <rect width={range.to - range.from} height={120} opacity=".23" />
+                      <rect width={range.to - range.from} height={3} />
+                    </g>
+                  )
+                );
+              })}
+            {[360, 720, 1080].map((m) => (
+              <path
+                key={m}
+                d={"M" + m + " 0v178"}
+                stroke="var(--pale)"
+                opacity=".28"
+                strokeDasharray="2 5"
                 vectorEffect="non-scaling-stroke"
               />
-            </>
-          )}
-          {hours.map(
-            (h) =>
-              h.chance != null && (
-                <rect
-                  key={h.time}
-                  x={localMinute(h.time) + 7}
-                  y={154 - h.chance * 0.29}
-                  width="46"
-                  height={h.chance * 0.29}
-                  fill="var(--pale)"
-                />
-              ),
-          )}
-        </svg>
-        {tide?.events.map((e) => (
-          <i key={e.isoTime} className="dot" style={{ left: x(e.minutes), top: 60 - e.heightM * 45 }} />
-        ))}
-        {!tide && <p className="missing">No tide estimates for this day</p>}
-        <div className="arrows" aria-hidden="true">
-          {hours
-            .filter((h) => localMinute(h.time) % 180 === 60)
-            .map((h) => (
-              <span
-                key={h.time}
-                style={{
-                  left: x(localMinute(h.time) + 30),
-                  transform: "rotate(" + ((h.direction ?? 0) + 90) + "deg)",
-                }}
-              >
-                {h.direction !== null && <Icon name="arrow" size={16} />}
-              </span>
             ))}
-        </div>
-        <div className="cursor" style={{ left: x(cursor) }} aria-hidden="true">
-          {tide && <i className="dot" style={{ top: 60 - level(tide, cursor) * 45 }} />}
+            {[60, 120, 154].map((h) => (
+              <path
+                key={h}
+                d={"M0 " + h + "h1440"}
+                stroke="var(--pale)"
+                opacity=".25"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+            {points && (
+              <>
+                <polygon fill={"url(#" + key + ")"} points={"0,120 " + points + " 1440,120"} />
+                <polyline
+                  points={points}
+                  stroke="var(--water)"
+                  strokeWidth="2.5"
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </>
+            )}
+            {hours.map(
+              (h) =>
+                h.chance != null && (
+                  <rect
+                    key={h.time}
+                    x={localMinute(h.time) + 7}
+                    y={154 - h.chance * 0.29}
+                    width="46"
+                    height={h.chance * 0.29}
+                    fill={h === hour ? "var(--sun)" : "var(--pale)"}
+                  />
+                ),
+            )}
+          </svg>
+          {tide?.events.map((e) => (
+            <i
+              key={e.isoTime}
+              className="dot"
+              style={{ left: x(e.minutes), top: 60 - e.heightM * 45 }}
+            />
+          ))}
+          {!tide && <p className="missing">No tide estimates for this day</p>}
+          <div className="arrows" aria-hidden="true">
+            {hours
+              .filter((h) => localMinute(h.time) % 180 === 60)
+              .map((h) => (
+                <span
+                  key={h.time}
+                  style={{
+                    left: x(localMinute(h.time) + 30),
+                    transform: "rotate(" + ((h.direction ?? 0) + 90) + "deg)",
+                  }}
+                >
+                  {h.direction !== null && <Icon name="arrow" size={16} />}
+                </span>
+              ))}
+          </div>
+          <div className="cursor" style={{ left: x(cursor) }} aria-hidden="true">
+            {height !== null && <i className="dot" style={{ top: 60 - height * 45 }} />}
+          </div>
         </div>
       </div>
       <div className="axis" aria-hidden="true">
@@ -204,14 +250,13 @@ function Plot({ tide, day, hours, cursor, select }: Props) {
 export function Timeline(props: Props) {
   const { day, tide, cursor, hours, select, date, today, dates, changeDay } = props;
   const turns = tide ? turnsOn(tide) : [];
-  const broad = turns.some((e) => e.window);
-  const h = hours.find((h) => localMinute(h.time) === Math.floor(cursor / 60) * 60);
   const sun =
     day?.sunrise != null && day.sunset != null
       ? cursor >= day.sunrise && cursor < day.sunset
         ? "Daylight"
         : "Night"
-      : "";
+      : null;
+  const h = hours.find((h) => localMinute(h.time) === Math.floor(cursor / 60) * 60);
   return (
     <section id="tides" className="lagoon" aria-labelledby="chart-title" tabIndex={-1}>
       <div className="row tide-header">
@@ -236,67 +281,38 @@ export function Timeline(props: Props) {
         </div>
       </div>
       <div className="timeline">
-        <div className="readings">
-          <div className="time-controls">
-            <button
-              aria-label="Previous hour"
-              disabled={cursor === 0}
-              onClick={() => select(cursor - 60)}
-            >
-              <Icon name="prev" />
-            </button>
-            <strong aria-live="polite" aria-atomic="true">
-              {clock(cursor)}
-            </strong>
-            <button
-              aria-label="Next hour"
-              disabled={cursor === 1439}
-              onClick={() => select(cursor + 60)}
-            >
-              <Icon name="next" />
-            </button>
-            <span>{sun}</span>
-          </div>
-          <dl>
-            <div>
-              <dt>Est. tide</dt>
-              <dd>{tide ? heightLabel(level(tide, cursor)) : "–"}</dd>
-            </div>
-            {h && (
-              <>
-                {" "}
-                <div>
-                  <dt>Air</dt>
-                  <dd>{degrees(h.temperature)}</dd>
-                </div>
-                <div>
-                  <dt>Rain</dt>
-                  <dd>{percent(h.chance)}</dd>
-                </div>
-                <div>
-                  <dt>Rainfall</dt>
-                  <dd>{value(h.rain, " mm", 1)}</dd>
-                </div>
-                <div>
-                  <dt>Wind {compass(h.direction)}</dt>
-                  <dd>{speed(h.wind)}</dd>
-                </div>
-                <div>
-                  <dt>Gusts</dt>
-                  <dd>{speed(h.gust)}</dd>
-                </div>
-              </>
-            )}
-          </dl>
-          {!h && <p className="no-hour">No weather data for this hour.</p>}
-        </div>
         <div className="chart">
-          <Plot {...props} />
+          <Plot {...props} hour={h} />
           {day && (
             <div className="sunline">
               <span>Sunrise {eventTime(day.sunrise)}</span>
+              {sun && <span>{sun}</span>}
               <span>Sunset {eventTime(day.sunset)}</span>
             </div>
+          )}
+        </div>
+        <div className="readings">
+          {h ? (
+            <dl>
+              <div>
+                <dt>Air</dt>
+                <dd>{degrees(h.temperature)}</dd>
+              </div>
+              <div>
+                <dt>Rainfall</dt>
+                <dd>{value(h.rain, " mm", 1)}</dd>
+              </div>
+              <div>
+                <dt>Wind {compass(h.direction)}</dt>
+                <dd>{speed(h.wind)}</dd>
+              </div>
+              <div>
+                <dt>Gusts</dt>
+                <dd>{speed(h.gust)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="no-hour">No weather data for this hour.</p>
           )}
         </div>
       </div>
@@ -325,13 +341,6 @@ export function Timeline(props: Props) {
           })}
         </div>
       )}
-      <div className="chart-note">
-        {broad && <p>A time range shows when the model stays within 1 cm of high or low water.</p>}
-        <p>
-          Heights are relative to mean lagoon level. Times at the Heads may vary. This chart does not
-          predict currents. Do not use for navigation.
-        </p>
-      </div>
     </section>
   );
 }
