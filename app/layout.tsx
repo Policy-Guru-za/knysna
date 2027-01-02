@@ -19,6 +19,7 @@ const playfairDisplay = Playfair_Display({
 
 export const metadata: Metadata = {
   title: "Knysna Weather",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent" },
   description:
     "Weather in Knysna, hourly forecasts and tide estimates for the Heads. All times in SAST.",
 };

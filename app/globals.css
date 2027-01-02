@@ -221,7 +221,8 @@ header::before {
   background: linear-gradient(90deg, rgba(6, 30, 36, 0.86), rgba(6, 30, 36, 0.12) 82%);
 }
 header .wrap {
-  min-height: clamp(132px, 32vw, 192px);
+  --mast-height: clamp(132px, 32vw, 192px);
+  min-height: calc(var(--mast-height) - var(--status-band, 0px));
   display: flex;
   align-items: center;
   gap: var(--s5);
@@ -789,7 +790,7 @@ footer a {
     );
   }
   header .wrap {
-    min-height: clamp(165px, 18vw, 228px);
+    --mast-height: clamp(165px, 18vw, 228px);
   }
   header p {
     font-size: var(--note);
@@ -1051,11 +1052,26 @@ p {
 /* The installed window can soften the area just below the safe inset. */
 @media (display-mode: standalone) {
   :root {
-    --edge: calc(env(safe-area-inset-top, 0px) + var(--s6));
+    --top-inset: env(safe-area-inset-top, 0px);
+    --edge: calc(var(--top-inset) + var(--s6));
     scroll-padding-top: calc(var(--edge) + var(--s4));
   }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--top-inset);
+    background: var(--deep);
+    pointer-events: none;
+    z-index: 10;
+  }
+  /* Keep both the photograph and its gradient below the status bar. */
+  header {
+    --status-band: calc(var(--top-inset) + var(--s8));
+    border-top: var(--status-band) solid var(--deep);
+  }
   header .wrap {
-    padding-block: calc(var(--edge) + var(--s5)) var(--s2);
+    padding-block: var(--s3) var(--s2);
   }
   .skip:focus {
     top: calc(var(--edge) + var(--s3));
