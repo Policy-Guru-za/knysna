@@ -43,7 +43,43 @@ export async function interpret(model: Outlook, token: string) {
       },
     }),
   });
-  if (!reply.ok) throw Error("Gateway " + reply.status);
+  if (!reply.ok) {
+    // Classify provider failures for operators without logging requests, credentials or response bodies.
+    const detail = await reply.json().catch(() => null);
+    const code = [detail?.error?.code, detail?.error?.type]
+      .filter((v) => typeof v === "string" && /^[a-z_]{2,48}$/.test(v))
+      .join(" ");
+    const message = String(detail?.error?.message ?? "");
+    const hints = [
+      "model",
+      "provider",
+      "credit",
+      "payment",
+      "balance",
+      "enabled",
+      "budget",
+      "blocked",
+      "token",
+      "team",
+      "project",
+      "verified",
+      "verification",
+      "region",
+      "enterprise",
+      "subscription",
+      "access",
+      "country",
+      "activate",
+      "policy",
+      "permission",
+      "purchase",
+      "key",
+      "allowlist",
+      "terms",
+      "OIDC",
+    ].filter((w) => message.toLowerCase().includes(w.toLowerCase()));
+    throw Error(["Gateway", reply.status, code, ...hints].join(" ").trim());
+  }
   const result = await reply.json();
   if (result.model && !/^(openai\/)?gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?$/.test(result.model))
     throw Error("Unexpected model");

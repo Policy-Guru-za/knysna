@@ -13,7 +13,9 @@ async function analyse(model: Outlook, token?: string) {
     } catch (err) {
       console.warn(
         "Knysna pressure analysis",
-        err instanceof Error && /^Gateway \d+$/.test(err.message) ? err.message : "Model unavailable",
+        err instanceof Error && /^Gateway \d+([a-zA-Z_ ]*)$/.test(err.message)
+          ? err.message
+          : "Model unavailable",
       );
     }
   }
@@ -38,7 +40,7 @@ export async function GET(request: Request) {
     if (!task) {
       task = unstable_cache(
         () => analyse(model, token),
-        ["knysna-outlook-v2", modelId, reasoning, id],
+        ["knysna-outlook-v3", modelId, reasoning, id],
         {
           revalidate: 3600,
         },
