@@ -1,32 +1,12 @@
 import { useId } from "react";
 import { dayMs, clock, dayLabel, start, localMinute, localDate, minute } from "@/lib/time";
+import { rainMessage } from "@/lib/weather/rain";
 import { condition, degrees, percent, speed, compass, value } from "@/lib/weather/format";
-import type { Day, Hour, Weather } from "@/lib/weather/types";
+import type { Day, Weather } from "@/lib/weather/types";
 import { currentWindow, nextTurn, turnLabel, type TideDay } from "@/lib/tides/types";
 import { Icon, Sky } from "./icons";
 
 export type Focus = (date: string, time: number, jump?: boolean) => void;
-
-function rainMessage(hours: Hour[], now: number, wet: boolean) {
-  const soon = hours.filter((h) => h.time >= now && h.time < now + 12 * 60 * minute);
-  const change = soon.find((h) =>
-    wet
-      ? h.chance !== null && h.chance < 30 && h.rain === 0
-      : (h.chance !== null && h.chance >= 40) || (h.rain !== null && h.rain >= 0.2),
-  );
-  if (!change) {
-    if (wet) return null;
-    if (
-      soon.length >= 6 &&
-      soon.slice(0, 6).every((h) => h.chance !== null && h.chance < 30 && h.rain === 0)
-    )
-      return "Little rain expected over the next six hours.";
-    return null;
-  }
-  const when =
-    clock(localMinute(change.time)) + (localDate(change.time) === localDate(now) ? "" : " tomorrow");
-  return (wet ? "Rain may ease around " : "Rain possible from ") + when + ".";
-}
 
 type Props = {
   data: Weather | null;
@@ -67,9 +47,10 @@ export function Conditions({
   ]
     .filter(Boolean)
     .join(" ");
-  const rain = current
-    ? rainMessage(hours, now, (current.rain ?? 0) > 0 || (current.code ?? 0) >= 51)
-    : null;
+  const rain =
+    current && data
+      ? rainMessage(data.hours, now, (current.rain ?? 0) > 0 || (current.code ?? 0) >= 51)
+      : null;
   return (
     <section className="conditions" id="conditions" aria-label="Current conditions">
       {saved && (

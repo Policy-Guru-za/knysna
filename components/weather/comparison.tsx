@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { clock, dayLabel } from "@/lib/time";
-import { turnLabel, turnsOn, type TideDay } from "@/lib/tides/types";
+import type { TideDay } from "@/lib/tides/types";
 import type { Day, Value } from "@/lib/weather/types";
 import { condition, degrees, percent, speed, value } from "@/lib/weather/format";
 import { Icon, Sky } from "./icons";
@@ -164,14 +164,13 @@ export function Comparison({ days, tides, first, second, today, choose, open, ex
                 {time(d.sunrise)} – {time(d.sunset)}
               </>
             ))}
-            {metric("Est. highs at the Heads", (d, tide) =>
+            {metric("Est. highs at the Heads", (_, tide) =>
               tide
-                ? turnsOn(tide)
+                ? tide.events
                     .filter((e) => e.kind === "high")
                     .map((e) => (
                       <span className="high-time" key={e.isoTime}>
-                        {turnLabel(e, d.date)}
-                        {e.window && e.window.end.slice(0, 10) > d.date ? " overnight" : ""}
+                        {e.timeLabel}
                       </span>
                     ))
                 : "Unavailable",

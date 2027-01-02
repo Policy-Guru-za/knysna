@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
 import { clock, dayLabel, localMinute } from "@/lib/time";
-import { level, plotWindow, turnLabel, turnsOn, type TideDay } from "@/lib/tides/types";
+import { level, plotWindow, turnsOn, type TideDay } from "@/lib/tides/types";
 import { degrees, percent, speed, compass, value } from "@/lib/weather/format";
 import type { Day, Hour } from "@/lib/weather/types";
 import { Icon } from "./icons";
@@ -238,7 +238,6 @@ function Plot({ tide, day, hours, cursor, select, hour }: Props & { hour?: Hour 
 
 export function Timeline(props: Props) {
   const { day, tide, cursor, hours, date } = props;
-  const turns = tide ? turnsOn(tide) : [];
   const sun =
     day?.sunrise != null && day.sunset != null
       ? cursor >= day.sunrise && cursor < day.sunset
@@ -291,29 +290,15 @@ export function Timeline(props: Props) {
           )}
         </div>
       </div>
-      {tide && (
+      {tide && tide.events.length > 0 && (
         <ul className="turns" aria-label="High and low tides">
-          {turns.map((event) => {
-            const range = plotWindow(tide, event);
-            const selected = range
-              ? cursor >= range.from && cursor <= range.to
-              : cursor === event.minutes;
-            const overnight = event.window && event.window.end.slice(0, 10) > date;
-            return (
-              <li
-                key={event.isoTime}
-                className={event.window ? "broad" : undefined}
-                aria-current={selected ? "time" : undefined}
-              >
-                <span>
-                  {event.kind === "high" ? "High" : "Low"}
-                  {overnight && " · overnight"}
-                </span>
-                <strong>{turnLabel(event, date)}</strong>
-                <span>{heightLabel(event.heightM)}</span>
-              </li>
-            );
-          })}
+          {tide.events.map((event) => (
+            <li key={event.isoTime}>
+              <span>{event.kind === "high" ? "High" : "Low"}</span>
+              <strong>{event.timeLabel}</strong>
+              <span>{heightLabel(event.heightM)}</span>
+            </li>
+          ))}
         </ul>
       )}
     </section>

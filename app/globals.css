@@ -619,29 +619,39 @@ select {
   margin-top: var(--s3);
 }
 .turns {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border-block: 1px solid #ffffff40;
   margin: var(--s5) 0 0;
   padding: 0;
 }
 .turns li {
-  flex: 1 1 4rem;
   display: grid;
   justify-items: center;
   align-content: center;
   padding: var(--s3) 0;
   gap: var(--s1);
 }
-.turns .broad {
-  flex-basis: 7.5rem;
+.turns li + li {
+  border-inline-start: 1px solid #ffffff40;
 }
-.turns .broad strong {
-  color: var(--water);
+@container (max-width: 17em) {
+  .turns:has(li:nth-child(4)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .turns:has(li:nth-child(4)) li:nth-child(3) {
+    border-inline-start: none;
+  }
 }
-.turns li[aria-current="time"] {
-  box-shadow: inset 0 3px var(--sun);
-  background: #ffffff0d;
+@container (max-width: 13em) {
+  .turns:not(:has(li:nth-child(4))) {
+    grid-auto-flow: row;
+  }
+  .turns:not(:has(li:nth-child(4))) li {
+    border-inline-start: none;
+  }
 }
 .turns strong {
   font-size: var(--lead);
@@ -734,28 +744,6 @@ footer a {
   color: var(--lagoon);
 }
 @media (max-width: 759px) {
-  .turns .broad strong {
-    font-size: var(--body);
-  }
-  .turns:has(.broad ~ .broad) li {
-    flex-basis: 50%;
-  }
-  @container (min-width: 21em) {
-    .turns:has(.broad):has(li:nth-child(3):last-child) li {
-      flex-basis: calc(100% / 3);
-    }
-  }
-  @container (max-width: 20em) {
-    .turns:has(.broad) li {
-      flex-basis: 50%;
-    }
-  }
-  @container (max-width: 15em) {
-    .turns:has(.broad) li {
-      flex-basis: 100%;
-      border-top: 1px solid #ffffff40;
-    }
-  }
   header {
     isolation: auto;
   }
@@ -872,12 +860,6 @@ footer a {
   .turns li {
     padding: var(--s4) var(--s1);
   }
-  .turns .broad {
-    flex-basis: 8rem;
-  }
-  .turns li + li {
-    border-left: 1px solid #ffffff40;
-  }
   .segment {
     padding-block: var(--s12);
   }
@@ -944,14 +926,11 @@ footer a {
     padding: var(--s10);
   }
   @container (min-width: 54em) {
-    .turns:not(:has(.broad ~ .broad)) li {
+    .turns li {
       grid-template-columns: repeat(3, auto);
       justify-content: center;
       align-items: center;
       gap: var(--s3);
-    }
-    .turns:not(:has(.broad ~ .broad)) .broad {
-      flex-basis: 19rem;
     }
   }
   .timeline {

@@ -123,12 +123,14 @@ test("follows a broad high across SAST midnight, then shows the next turn", asyn
   const summary = page.locator('.summary a[href="#tides"]');
   await expect(summary).toContainText("23:20–00:10");
   await summary.click();
-  await expect(page.locator(".turns [aria-current=time]")).toContainText("overnight");
+  await expect(page.locator(".turns strong").last()).toHaveText("23:45");
+  await expect(page.locator(".turns li[aria-current]")).toHaveCount(0);
   await page.clock.fastForward(35 * minute);
   await expect(summary).toContainText("Near high water until 00:10");
   await page.clock.fastForward(15 * minute);
   await expect(page.locator("#tides time")).toHaveAttribute("datetime", "2027-01-02");
-  await expect(page.locator(".turns li").first()).toContainText("Until 00:10");
+  await expect(page.locator(".turns strong")).toHaveText(["05:26", "12:13", "19:01"]);
+  await expect(page.locator(".turns li span:first-child")).toHaveText(["Low", "High", "Low"]);
   await expect(summary).toContainText("Near high water until 00:10");
   await page.clock.fastForward(10 * minute);
   await expect(summary).toContainText("low tide 05:26");
