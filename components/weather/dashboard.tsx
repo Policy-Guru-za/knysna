@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clock, dayLabel, localDate, localMinute } from "@/lib/time";
 import type { TideResponse } from "@/lib/tides/types";
 import { useForecast } from "./use-forecast";
@@ -9,6 +9,39 @@ import { Icon } from "./icons";
 import { Conditions, ForecastList, type Focus } from "./overview";
 import { Timeline } from "./timeline";
 import { Comparison } from "./comparison";
+
+function standalone() {
+  return (
+    matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+// A Home Screen icon may store a section fragment, or resume a suspended page
+// without navigating. Keep ordinary browser deep links and history untouched.
+function useHomeScreenLaunch() {
+  useLayoutEffect(() => {
+    if (!standalone()) return;
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    function reset() {
+      if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+      document.querySelector<HTMLElement>("main :focus")?.blur();
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+    function resume() {
+      if (document.visibilityState === "visible") reset();
+    }
+    reset();
+    window.addEventListener("pageshow", reset);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      document.removeEventListener("visibilitychange", resume);
+      history.scrollRestoration = previous;
+    };
+  }, []);
+}
 
 function showChart() {
   const el = document.getElementById("tides");
@@ -99,6 +132,7 @@ export function Dashboard({
   initialTime: number;
   initialTides: TideResponse | null;
 }) {
+  useHomeScreenLaunch();
   const feed = useForecast(initialTime, initialTides);
   const { now, data, today, tides, failed, retry } = feed;
   const [selected, setSelected] = useState<Selection>();
@@ -138,7 +172,7 @@ export function Dashboard({
   }, []);
   const loaded = !!data;
   useEffect(() => {
-    if (!loaded || !location.hash) return;
+    if (!loaded || !location.hash || standalone()) return;
     const anchor = location.hash.slice(1);
     if (["forecast", "tides", "hourly"].includes(anchor))
       document.getElementById(anchor)?.scrollIntoView();

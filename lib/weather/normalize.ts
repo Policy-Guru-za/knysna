@@ -1,4 +1,4 @@
-import { localDate, localMinute, minute, start, zone } from "../time";
+import { dayMs, localDate, localMinute, minute, start, zone } from "../time";
 import type { Conditions, Day, Hour, Value, Weather } from "./types";
 
 type Row = Record<string, unknown>;
@@ -36,6 +36,12 @@ function conditions(row: Row, i?: number): Conditions {
   };
 }
 
+// Do not turn a zero probability into a veto on measured/modelled rain,
+// freezing precipitation, snow or thunderstorms.
+function ordinaryRain(code: Value) {
+  return code !== null && [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code);
+}
+
 function hours(row: Row, now: number): Hour[] {
   if (!Array.isArray(row.time)) return [];
   const first = start(localDate(now));
@@ -53,6 +59,9 @@ function hours(row: Row, now: number): Hour[] {
     const values = conditions(row, i);
     const chance = valid(read(row, "precipitation_probability", i + 1), 0, 100);
     if ([values.temperature, values.wind, values.rain, chance].every((v) => v === null)) continue;
+    if (ordinaryRain(values.code) && chance === 0 && values.rain === 0) {
+      values.code = valid(read(row, "weather_code", i), 0, 48);
+    }
     result.push({
       ...values,
       time,
@@ -64,7 +73,38 @@ function hours(row: Row, now: number): Hour[] {
   return result;
 }
 
-function days(row: Row, now: number): Day[] {
+// Daily WMO codes describe the most severe event. Use the same local
+// intervals as the chart, keeping significant weather even at night.
+function dailyCode(hours: Hour[], fallback: Value, chance: Value, rain: Value) {
+  // Probability concerns more than 0.1 mm. Keep a trace in the hourly
+  // detail and total without labelling an otherwise dry day as rainy.
+  const traceOnly = chance === 0 && rain !== null && rain <= 0.1;
+  const wet = hours.flatMap(({ code }) =>
+    code !== null && code >= 51 && !(traceOnly && ordinaryRain(code)) ? [code] : [],
+  );
+  const incomplete = hours.length !== 24 || hours.some((h) => h.code === null);
+  if (incomplete && fallback !== null && !(traceOnly && ordinaryRain(fallback))) {
+    if (fallback >= 51) wet.push(fallback);
+    else if (!wet.length) return fallback;
+  }
+  if (wet.length) {
+    // WMO numbers group event types, not intensities.
+    const priority = [
+      99, 96, 95, 67, 66, 57, 56, 86, 85, 77, 75, 73, 71, 82, 65, 81, 63, 80, 61, 55, 53, 51,
+    ];
+    return priority.find((code) => wet.includes(code)) ?? wet[0];
+  }
+  if (hours.length !== 24) return null;
+  const sky = hours.filter((h) => h.code !== null && h.code < 51);
+  const light = sky.filter((h) => h.daylight);
+  const counts = new Map<number, number>();
+  for (const h of light.length ? light : sky) {
+    if (h.code !== null) counts.set(h.code, (counts.get(h.code) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
+}
+
+function days(row: Row, now: number, forecast: Hour[]): Day[] {
   if (!Array.isArray(row.time)) return [];
   const result: Day[] = [];
   const first = start(localDate(now));
@@ -84,15 +124,25 @@ function days(row: Row, now: number): Day[] {
     const min = valid(at("temperature_2m_min")),
       max = valid(at("temperature_2m_max"));
     if (min === null && max === null && event("sunrise") === null) continue;
+    const midnight = start(date);
+    const local = forecast.filter((h) => h.time >= midnight && h.time < midnight + dayMs);
+    const chances = local.flatMap((h) => (h.chance === null ? [] : [h.chance]));
+    const amounts = local.flatMap((h) => (h.rain === null ? [] : [h.rain]));
+    const chance =
+      chances.length === 24 ? Math.max(...chances) : valid(at("precipitation_probability_max"), 0, 100);
+    const rain =
+      amounts.length === 24
+        ? Number(amounts.reduce((a, b) => a + b, 0).toFixed(2))
+        : valid(at("precipitation_sum"), 0);
     result.push({
       date,
       min,
       max,
-      code: valid(at("weather_code"), 0, 99),
+      code: dailyCode(local, valid(at("weather_code"), 0, 99), chance, rain),
       sunrise: event("sunrise"),
       sunset: event("sunset"),
-      rain: valid(at("precipitation_sum"), 0),
-      chance: valid(at("precipitation_probability_max"), 0, 100),
+      rain,
+      chance,
       wind: valid(at("wind_speed_10m_max"), 0),
       gust: valid(at("wind_gusts_10m_max"), 0),
       uv: valid(at("uv_index_max"), 0),
@@ -115,7 +165,12 @@ export function normalize(
       ? { time, ...conditions(data.current) }
       : null;
   const forecast = hours(data.hourly ?? {}, now);
-  const outlook = days(data.daily ?? {}, now);
+  const outlook = days(data.daily ?? {}, now, forecast);
+  if (current && ordinaryRain(current.code) && current.rain === 0) {
+    const hour = forecast.find((h) => h.time <= time && time < h.time + 60 * minute);
+    if (hour && hour.rain === 0 && hour.chance === 0 && hour.code !== null && hour.code < 51)
+      current.code = hour.code;
+  }
   if (!current && !outlook.length && !forecast.some((h) => h.time + 60 * minute > now))
     throw new Error("No current data");
   return {

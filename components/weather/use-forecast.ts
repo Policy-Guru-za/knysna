@@ -3,7 +3,7 @@ import { localDate, minute } from "@/lib/time";
 import type { TideResponse } from "@/lib/tides/types";
 import type { Weather } from "@/lib/weather/types";
 
-const storage = "knysna.forecast.v2";
+const storage = "knysna.forecast.v3";
 function recent(data: Weather | null, now: number): data is Weather {
   return (
     !!data &&

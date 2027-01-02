@@ -133,3 +133,31 @@ test("follows a broad high across SAST midnight, then shows the next turn", asyn
   await page.clock.fastForward(10 * minute);
   await expect(summary).toContainText("low tide 05:26");
 });
+
+test("Home Screen launches and resumes at the top, with working in-app links", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/?base=2027-01-01#tides");
+  await expect(page.locator(".columns")).toBeVisible();
+  await expect(page).toHaveURL(/\/?\?base=2027-01-01$/);
+  const scroll = () => page.evaluate(() => scrollY);
+  expect(await scroll()).toBe(0);
+  await expect(page.locator("#tides")).not.toBeFocused();
+  await page.locator('nav a[href="#tides"]').click();
+  await expect.poll(scroll).toBeGreaterThan(100);
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+  );
+  await expect.poll(scroll).toBe(0);
+  await expect(page.locator("#tides")).not.toBeFocused();
+  await page.locator('nav a[href="#tides"]').click();
+  await expect.poll(scroll).toBeGreaterThan(100);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(scroll).toBe(0);
+  await expect(page.locator("#tides")).not.toBeFocused();
+});
+test("ordinary browser links can still open the tide chart", async ({ page }) => {
+  await page.goto("/#tides");
+  await expect(page.locator(".columns")).toBeVisible();
+  await expect(page.locator("#tides")).toBeInViewport();
+  await expect(page).toHaveURL(/#tides$/);
+});
