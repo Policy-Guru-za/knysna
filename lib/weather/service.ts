@@ -24,7 +24,11 @@ async function load() {
     ...(key ? { apikey: key } : {}),
   }).toString();
   const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5500) });
-  if (!response.ok) throw new Error("Weather provider unavailable");
+  if (!response.ok) {
+    // Provider URLs can contain credentials. Only log the HTTP status.
+    console.warn("Knysna weather provider", response.status);
+    throw new Error("Weather provider unavailable");
+  }
   const data = normalize(await response.json(), Date.now());
   saved = data;
   return data;
