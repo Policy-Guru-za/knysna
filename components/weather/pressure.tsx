@@ -78,7 +78,44 @@ function History({ series, saved }: { series: Series; saved: boolean }) {
           </>
         )}
       </div>
-      <div className={styles.plot}>
+      <div
+        className={styles.plot}
+        onPointerDown={(e) => {
+          if (!e.isPrimary) {
+            drag.current = null;
+            return;
+          }
+          if (e.button !== 0) return;
+
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, horizontal: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || e.pointerId !== d.id) return;
+          if (!d.horizontal) {
+            const dx = Math.abs(e.clientX - d.x),
+              dy = Math.abs(e.clientY - d.y);
+            if (Math.max(dx, dy) < 6) return;
+            if (dy >= dx) {
+              drag.current = null;
+              return;
+            }
+            d.horizontal = true;
+          }
+          const r = e.currentTarget.getBoundingClientRect();
+          setIndex(Math.max(0, Math.min(72, Math.round(((e.clientX - r.left) * 72) / r.width))));
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+      >
         <div className={styles.grid} aria-hidden="true">
           {levels.map((n) => (
             <span className={styles.tick} key={n} style={{ top: y(n) + "%" }}>
@@ -145,37 +182,6 @@ function History({ series, saved }: { series: Series; saved: boolean }) {
           value={index}
           aria-valuetext={accessible}
           onChange={(e) => setIndex(Number(e.target.value))}
-          onPointerDown={(e) => {
-            if (!e.isPrimary || e.button !== 0) return;
-            e.preventDefault();
-            drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, horizontal: false };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current;
-            if (!d || e.pointerId !== d.id) return;
-            if (!d.horizontal) {
-              const dx = Math.abs(e.clientX - d.x),
-                dy = Math.abs(e.clientY - d.y);
-              if (Math.max(dx, dy) < 6) return;
-              if (dy >= dx) {
-                drag.current = null;
-                return;
-              }
-              d.horizontal = true;
-            }
-            const r = e.currentTarget.getBoundingClientRect();
-            setIndex(Math.max(0, Math.min(72, Math.round(((e.clientX - r.left) * 72) / r.width))));
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-          }}
-          onPointerCancel={() => {
-            drag.current = null;
-          }}
-          onPointerUp={() => {
-            drag.current = null;
-          }}
         />
       </div>
       <div className={styles.extrema}>

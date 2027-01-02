@@ -166,6 +166,7 @@ test("ordinary browser links can still open the tide chart", async ({ page }) =>
 
 test("pressure keeps today's outlook during a drag and ignores a superseded AI response", async ({
   page,
+  hasTouch,
 }) => {
   const now = Date.now();
   const end = Math.floor(now / 3600000) * 3600000;
@@ -201,6 +202,20 @@ test("pressure keeps today's outlook during a drag and ignores a superseded AI r
   await expect(section.getByRole("heading", { level: 3 })).toContainText("Dry");
   await slider.press("End");
   await expect(section).toContainText("Past 72 hours");
+  if (hasTouch) {
+    await slider.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const r = (await slider.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    for (const dy of [0, 20, 40, 60]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: dy ? "touchMove" : "touchStart",
+        touchPoints: [{ x: r.x + r.width / 3, y: r.y + r.height / 2 - dy }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+    await expect(slider).toHaveValue("72");
+  }
   await page.route("**/api/weather/knysna", (route) => route.abort());
   await page.reload();
   await expect(section).toContainText("Showing saved pressure history");

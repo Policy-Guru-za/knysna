@@ -129,6 +129,7 @@
 }
 .plot {
   position: relative;
+  cursor: crosshair;
   margin: var(--s4) var(--s2) 2.25rem 2.6rem;
   height: clamp(8rem, 35cqi, 14rem);
   font-size: var(--xs);
@@ -149,6 +150,7 @@
 }
 .plot input {
   appearance: none;
+  pointer-events: none;
   opacity: 0;
   cursor: crosshair;
   touch-action: pan-y pinch-zoom;
