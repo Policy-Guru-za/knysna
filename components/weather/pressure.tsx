@@ -8,6 +8,9 @@ import {
   pressureSeries,
   stamp,
   tendency,
+  titles,
+  modelId,
+  reasoning,
   type Series,
   type Strip,
 } from "@/lib/weather/pressure";
@@ -241,22 +244,68 @@ function Horizon({ strip, end }: { strip: Strip; end: number }) {
   );
 }
 
-function Interpretation({ version, fallback }: { version: string; fallback: string }) {
-  const [analysis, setAnalysis] = useState<{ key: string; text: string }>();
+function Unavailable() {
+  return (
+    <p className={styles.unavailable}>
+      AI analysis of pressure conditions is currently unavailable. We’re working on this issue and we’ll
+      have it resolved shortly.
+    </p>
+  );
+}
+
+function Interpretation({ version, fetched }: { version: string; fetched: number }) {
+  const [analysis, setAnalysis] = useState<{
+    title: string;
+    text: string;
+    generatedAt: number;
+  } | null>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/weather/outlook", { signal: controller.signal })
-      .then((r) => r.ok && r.json())
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setAnalysis(null);
+    }, 25000);
+    fetch("/api/weather/outlook", { signal: controller.signal, cache: "no-store" })
+      .then((r) => (r.status === 200 ? r.json() : null))
       .then((data) => {
-        if (!controller.signal.aborted && data?.key === version && typeof data.text === "string")
-          setAnalysis(data);
+        if (controller.signal.aborted) return;
+        const valid =
+          data?.key === version &&
+          data.engine === modelId &&
+          data.reasoning === reasoning &&
+          Object.hasOwn(titles, data.trend) &&
+          titles[data.trend as keyof typeof titles] === data.title &&
+          typeof data.text === "string" &&
+          data.text.trim() &&
+          Number.isFinite(data.generatedAt);
+        setAnalysis(valid ? data : null);
       })
       .catch(() => {
-        /* The factual outlook is already visible. */
-      });
-    return () => controller.abort();
-  }, [version]);
-  return <p>{analysis?.key === version ? analysis.text : fallback}</p>;
+        if (!controller.signal.aborted) setAnalysis(null);
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [version, fetched]);
+  return (
+    <div aria-live="polite" aria-atomic="true">
+      {analysis === undefined ? (
+        <p className={styles.unavailable}>Analysing pressure and the forecast…</p>
+      ) : analysis === null ? (
+        <Unavailable />
+      ) : (
+        <>
+          <h3>{analysis.title}</h3>
+          <p>{analysis.text}</p>
+          <small className={styles.source}>
+            AI analysis · {clock(localMinute(analysis.generatedAt))} SAST
+          </small>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function Pressure({ weather, now, saved }: { weather: Weather; now: number; saved: boolean }) {
@@ -306,14 +355,11 @@ export function Pressure({ weather, now, saved }: { weather: Weather; now: numbe
           </div>
           {model ? (
             <>
-              <h3>{model.title}</h3>
-              <Interpretation version={model.key} fallback={model.fallback} />
+              <Interpretation key={model.key} version={model.key} fetched={weather.meta.fetched} />
               {model.strip && <Horizon strip={model.strip} end={end} />}
             </>
           ) : (
-            <p className="notice">
-              {saved ? "Showing saved pressure history." : "Pressure outlook unavailable."}
-            </p>
+            <Unavailable />
           )}
         </div>
         <History series={series} saved={saved} key={end} />

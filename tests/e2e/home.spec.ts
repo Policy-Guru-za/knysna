@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { dayMs, localDate, minute, start } from "../../lib/time";
 import { getKnysnaTides } from "../../lib/tides/service";
 import { normalize } from "../../lib/weather/normalize";
+import { outlook } from "../../lib/weather/pressure";
 import { forecast } from "../fixtures/weather";
 
 test.beforeEach(async ({ page }) => {
@@ -175,13 +176,20 @@ test("pressure keeps today's outlook during a drag and ignores a superseded AI r
     pressure: 1020 - (i - 75) * 0.3,
     temperature: 20,
     wind: 10,
+    feels: 20,
+    direction: 90,
+    humidity: 65,
+    cloud: 0,
+    daylight: true,
+    uv: 0,
+    visibility: 10000,
     gust: 44,
     rain: 0,
     chance: 0,
     code: 0,
   }));
   const data = {
-    meta: { source: "Open-Meteo", fetched: now },
+    meta: { source: "Open-Meteo" as const, timeZone: "Africa/Johannesburg", fetched: now },
     history: rows.slice(0, 75),
     hours: rows.slice(75),
     current: { ...rows[75], time: now },
@@ -189,17 +197,28 @@ test("pressure keeps today's outlook during a drag and ignores a superseded AI r
   };
   await page.route("**/api/weather/knysna", (route) => route.fulfill({ json: data }));
   await page.route("**/api/weather/outlook", (route) =>
-    route.fulfill({ json: { key: "yesterday", text: "Obsolete analysis" } }),
+    route.fulfill({
+      json: {
+        key: "yesterday",
+        engine: "gpt-6.3-astra",
+        reasoning: "medium",
+        trend: "mixed",
+        title: "Mixed outlook",
+        generatedAt: now,
+        text: "Obsolete analysis",
+      },
+    }),
   );
   await page.goto("/");
   const section = page.locator("#pressure");
-  await expect(section.getByRole("heading", { level: 3 })).toContainText("Dry");
+  await expect(section).toContainText("AI analysis of pressure conditions is currently unavailable.");
   const slider = section.getByRole("slider");
   await slider.press("Home");
   await expect(slider).toHaveAttribute("aria-valuetext", /1041.6 hPa/);
-  await expect(section).toContainText("44 km/h");
+  await expect(section).toContainText("Peak gusts");
   await expect(section).not.toContainText("Obsolete analysis");
-  await expect(section.getByRole("heading", { level: 3 })).toContainText("Dry");
+  await expect(section.locator("h3")).toHaveCount(0);
+  await expect(section).toContainText("AI analysis of pressure conditions is currently unavailable.");
   await slider.press("End");
   await expect(section).toContainText("Past 72 hours");
   if (hasTouch) {
@@ -216,8 +235,33 @@ test("pressure keeps today's outlook during a drag and ignores a superseded AI r
     await client.detach();
     await expect(slider).toHaveValue("72");
   }
+  await page.route("**/api/weather/outlook", (route) => route.fulfill({ status: 204 }));
+  await page.reload();
+  await expect(section).toContainText(
+    "We’re working on this issue and we’ll have it resolved shortly.",
+  );
+  await expect(section).not.toContainText("Forecast summary");
+  const key = outlook(data, end)!.key;
+  await page.route("**/api/weather/outlook", (route) =>
+    route.fulfill({
+      json: {
+        key,
+        engine: "gpt-6.3-astra",
+        reasoning: "medium",
+        trend: "unsettled",
+        title: "Likely to stay unsettled",
+        text: "Pressure continues to fall. Gusts stay strong even though it looks dry.",
+        generatedAt: start(localDate(now)) + 10 * 3600000,
+      },
+    }),
+  );
+  await page.reload();
+  await expect(section).toContainText("AI analysis · 10:00 SAST");
+  await expect(section.locator("h3")).toHaveText("Likely to stay unsettled");
+  await expect(section).toContainText("Gusts stay strong");
   await page.route("**/api/weather/knysna", (route) => route.abort());
   await page.reload();
-  await expect(section).toContainText("Showing saved pressure history");
+  await expect(section).toContainText("Saved ·");
+  await expect(section).toContainText("currently unavailable");
   await expect(section.locator("h3")).toHaveCount(0);
 });

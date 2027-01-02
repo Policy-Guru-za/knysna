@@ -62,25 +62,69 @@ it("uses rain totals despite rising pressure and peak gusts despite falling pres
   const data = normalize(fixture(), end);
   data.hours[1].gust = 47.5;
   expect(outlook(data, end)?.strip?.values[0]).toBe(48);
-  expect(outlook(data, end)?.title).toContain("Dry");
+  expect(outlook(data, end)?.facts.dry).toBe(true);
   data.hours[0].pressure = 1024;
   data.hours[0].rain = 0.9;
   data.hours[1].rain = 1.7;
   expect(outlook(data, end)?.strip?.values[0]).toBe(2.6);
-  expect(outlook(data, end)?.title).toContain("Rain");
+  expect(outlook(data, end)?.facts.dry).toBe(false);
 });
-it("renders the selected facts and discards invented AI copy and indices", async () => {
-  const model = outlook(normalize(fixture(), end), end)!;
-  const mock = vi.fn();
+function respond(answer: unknown, model = "gpt-6.3-astra") {
+  const mock = vi.fn().mockResolvedValue(
+    Response.json({
+      model,
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }],
+    }),
+  );
   vi.stubGlobal("fetch", mock);
-  for (const content of ['{"pressure":1,"weather":0}', '{"pressure":5,"weather":0}', "Storm ahead"])
-    mock.mockResolvedValueOnce(Response.json({ choices: [{ message: { content } }] }));
-  expect(await interpret(model, "test")).toContain("in six hours");
-  expect(JSON.parse(mock.mock.calls[0][1].body)).toMatchObject({
-    model: "gpt-6.3-astra",
-    reasoning_effort: "medium",
+  return mock;
+}
+it("uses Astra Medium and grounds the changing weather in the correct SAST interval", async () => {
+  const data = normalize(fixture(), end);
+  data.hours[26].gust = 53;
+  const model = outlook(data, end + 23 * HOUR)!;
+  const mock = respond({
+    trend: "deteriorating",
+    text: "Pressure is falling. It should stay dry, but gusts could reach [g3] around [t3].",
   });
-  await expect(interpret(model, "test")).rejects.toThrow();
+  const result = await interpret(model, "test");
+  expect(result.title).toBe("Conditions likely to deteriorate");
+  expect(result.text).toContain("53 km/h around 02:00 tomorrow");
+  expect(result.generatedAt).toBeGreaterThan(0);
+  const request = JSON.parse(mock.mock.calls[0][1].body);
+  expect(request).toMatchObject({ model: "gpt-6.3-astra", reasoning_effort: "medium", store: false });
+  const facts = JSON.parse(request.messages[1].content);
+  expect(facts.pastPressure).toHaveLength(12);
+  expect(facts.hours[3].gust).toBe(53);
+  expect(facts.choices).toBeUndefined();
+});
+it("allows a dry improvement as gusts ease under falling pressure", async () => {
+  const data = normalize(fixture(), end);
+  data.hours[0].gust = 55;
+  respond({
+    trend: "improving",
+    text: "Pressure is falling but the wind should ease by [t2]. The afternoon looks dry.",
+  });
+  expect((await interpret(outlook(data, end)!, "test")).trend).toBe("improving");
+});
+it.each([
+  ["deteriorating", "Falling pressure means stronger winds by [t2]."],
+  ["improving", "Falling pressure means lighter winds by [t2]."],
+  ["steady", "Pressure is falling. Rain arrives by [t2]."],
+  ["steady", "Pressure is falling. Gusts will reach 85 km/h."],
+  ["steady", "Pressure is falling. Gusts will reach [g3] at [t2]."],
+  ["steady", "Pressure is falling. Dry by [t13]."],
+  ["steady", "Pressure is falling. Safe to swim in light winds."],
+  ["unknown", "Pressure is falling but it stays dry."],
+])("rejects unsupported analysis %s %s", async (trend, text) => {
+  respond({ trend, text });
+  await expect(interpret(outlook(normalize(fixture(), end), end)!, "test")).rejects.toThrow();
+});
+it("rejects a different model and the old selection response", async () => {
+  const model = outlook(normalize(fixture(), end), end)!;
+  respond({ trend: "steady", text: "Pressure is falling but it stays dry." }, "other");
+  await expect(interpret(model, "test")).rejects.toThrow("Unexpected model");
+  respond({ pressure: 0, weather: 1 });
   await expect(interpret(model, "test")).rejects.toThrow();
 });
 it("has a different analysis key on a changed forecast, including crossing midnight", () => {
@@ -88,5 +132,5 @@ it("has a different analysis key on a changed forecast, including crossing midni
   const a = outlook(data, end)!;
   data.hours[5].cloud = 12;
   expect(outlook(data, end)?.key).not.toBe(a.key);
-  expect(outlook(data, end + 23 * HOUR)?.fallback).toContain("tomorrow");
+  expect(outlook(data, end + 23 * HOUR)?.facts.times[1]).toBe("00:00 tomorrow");
 });

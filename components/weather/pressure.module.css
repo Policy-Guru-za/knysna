@@ -65,6 +65,7 @@
 }
 .lead h3 {
   margin-top: var(--s4);
+  text-wrap: balance;
   line-height: 1.16;
   font-weight: 560;
 }
@@ -72,6 +73,16 @@
   margin-top: var(--s2);
   max-width: 56ch;
   text-wrap: pretty;
+}
+.lead .unavailable {
+  margin-top: var(--s4);
+  color: var(--muted);
+}
+.source {
+  display: block;
+  margin-top: var(--s2);
+  color: var(--muted);
+  font-size: var(--sm);
 }
 .horizon {
   margin-top: var(--s5);
