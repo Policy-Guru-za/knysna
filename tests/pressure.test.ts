@@ -77,7 +77,7 @@ it("renders the selected facts and discards invented AI copy and indices", async
     mock.mockResolvedValueOnce(Response.json({ choices: [{ message: { content } }] }));
   expect(await interpret(model, "test")).toContain("in six hours");
   expect(JSON.parse(mock.mock.calls[0][1].body)).toMatchObject({
-    model: "openai/gpt-6.3-astra",
+    model: "gpt-6.3-astra",
     reasoning_effort: "medium",
   });
   await expect(interpret(model, "test")).rejects.toThrow();

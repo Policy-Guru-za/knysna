@@ -1,6 +1,6 @@
 import type { Outlook } from "./pressure";
 
-export const modelId = "openai/gpt-6.3-astra";
+export const modelId = "gpt-6.3-astra";
 export const reasoning = "medium";
 
 // The language model can rank facts but cannot introduce any free text,
@@ -8,13 +8,14 @@ export const reasoning = "medium";
 export async function interpret(model: Outlook, token: string) {
   const { facts } = model;
   const options = facts.choices;
-  const reply = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+  const reply = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     cache: "no-store",
     signal: AbortSignal.timeout(18000),
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: modelId,
+      store: false,
       reasoning_effort: reasoning,
       max_completion_tokens: 1400,
       messages: [
@@ -49,36 +50,7 @@ export async function interpret(model: Outlook, token: string) {
     const code = [detail?.error?.code, detail?.error?.type]
       .filter((v) => typeof v === "string" && /^[a-z_]{2,48}$/.test(v))
       .join(" ");
-    const message = String(detail?.error?.message ?? "");
-    const hints = [
-      "model",
-      "provider",
-      "credit",
-      "payment",
-      "balance",
-      "enabled",
-      "budget",
-      "blocked",
-      "token",
-      "team",
-      "project",
-      "verified",
-      "verification",
-      "region",
-      "enterprise",
-      "subscription",
-      "access",
-      "country",
-      "activate",
-      "policy",
-      "permission",
-      "purchase",
-      "key",
-      "allowlist",
-      "terms",
-      "OIDC",
-    ].filter((w) => message.toLowerCase().includes(w.toLowerCase()));
-    throw Error(["Gateway", reply.status, code, ...hints].join(" ").trim());
+    throw Error(["OpenAI", reply.status, code].join(" ").trim());
   }
   const result = await reply.json();
   if (result.model && !/^(openai\/)?gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?$/.test(result.model))

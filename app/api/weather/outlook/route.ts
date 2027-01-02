@@ -5,49 +5,44 @@ import { modelId, reasoning, interpret } from "@/lib/weather/pressure-analysis";
 
 export const dynamic = "force-dynamic";
 
-async function analyse(model: Outlook, token?: string) {
-  if (token) {
-    try {
-      const text = await interpret(model, token);
-      return { text, engine: modelId, reasoning };
-    } catch (err) {
-      console.warn(
-        "Knysna pressure analysis",
-        err instanceof Error && /^Gateway \d+([a-zA-Z_ ]*)$/.test(err.message)
-          ? err.message
-          : "Model unavailable",
-      );
+// Only server weather data can trigger analysis. The forecast signature includes
+// the SAST hour, trend, weather series and all permitted statements. It never
+// includes credentials, query parameters, cookies or visitor data.
+const pending = new Map<string, Promise<string>>();
+let retryAfter = 0;
+async function analyse(model: Outlook) {
+  const token = process.env.KNYSNA_OPENAI_API_KEY;
+  const fallback = { text: model.fallback, engine: "forecast" };
+  if (!token || Date.now() < retryAfter) return fallback;
+  try {
+    let task = pending.get(model.key);
+    if (!task) {
+      task = unstable_cache(
+        () => interpret(model, token),
+        ["knysna-outlook-v4", modelId, reasoning, model.key],
+        { revalidate: 3600 },
+      )().finally(() => pending.delete(model.key));
+      pending.set(model.key, task);
     }
+    return { text: await task, engine: modelId, reasoning };
+  } catch (err) {
+    retryAfter = Date.now() + 5 * 60_000;
+    console.warn(
+      "Knysna pressure analysis",
+      err instanceof Error && /^OpenAI \d+([a-zA-Z_ ]*)$/.test(err.message)
+        ? err.message
+        : "Model unavailable",
+    );
+    return fallback;
   }
-  return { text: model.fallback, engine: "forecast" };
 }
 
-const pending = new Map<string, ReturnType<typeof analyse>>();
-
-export async function GET(request: Request) {
+export async function GET() {
   try {
     const data = await getKnysnaWeather();
     const model = outlook(data, onHour(Date.now()));
     if (!model) return new Response(null, { status: 204 });
-    // Only use project credentials on Vercel. No prompt, lookup key or
-    // forecast is accepted from a visitor. Keep tokens out of cache keys.
-    const token =
-      process.env.VERCEL === "1" && process.env.KNYSNA_PRESSURE_AI !== "disabled"
-        ? (request.headers.get("x-vercel-oidc-token") ?? process.env.VERCEL_OIDC_TOKEN)
-        : undefined;
-    const id = (token ? "gateway:" : "local:") + model.key;
-    let task = pending.get(id);
-    if (!task) {
-      task = unstable_cache(
-        () => analyse(model, token),
-        ["knysna-outlook-v3", modelId, reasoning, id],
-        {
-          revalidate: 3600,
-        },
-      )().finally(() => pending.delete(id));
-      pending.set(id, task);
-    }
-    const result = await task;
+    const result = await analyse(model);
     return Response.json(
       { ...result, key: model.key },
       { headers: { "Cache-Control": "private, no-store" } },

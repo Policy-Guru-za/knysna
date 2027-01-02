@@ -10,7 +10,7 @@ Use Node 22 or 24 and pnpm 10.14.0. Run `pnpm install --frozen-lockfile`, then `
 
 - `/api/tides/knysna` computes ten local days without an external request. The server caches only the dated table and calculates the next event afresh. The page can render tides without weather. Each day has chronological events, a local range in metres and 145 level samples, ten minutes apart including the next midnight.
 - `/api/weather/knysna` uses [Open-Meteo](https://open-meteo.com/en/docs) for the existing town coordinates. The free endpoint is for [non-commercial use](https://open-meteo.com/en/terms). For a paid account, configure OPEN_METEO_API_KEY as a server-only variable to use the customer endpoint. No credential is required for the personal site. No alert service is included.
-- The weather response contains meta, current, hours and days. A time in milliseconds denotes a real instant. Rain, probability and gust values belong to the hour beginning at that instant. A missing value is null. Forecasts span up to ten days. Current and forecast sections tolerate missing fields independently. The weather response and tide day objects replace the previous Google and HTML scraper response shapes.
+- The weather response contains meta, current, history, hours and days. A time in milliseconds denotes a real instant. Rain, probability and gust values belong to the hour beginning at that instant. A missing value is null. Forecasts span up to ten days. Current and forecast sections tolerate missing fields independently. The weather response and tide day objects replace the previous Google and HTML scraper response shapes.
 - Complete weather responses are cached for up to ten minutes. The client checks for updates on wake and periodically while visible. A saved forecast can be displayed for up to two hours with a timestamp.
 - The comparison uses the query parameters base and day with local ISO dates. A shared comparison outside the available range is marked as expired.
 
@@ -29,3 +29,9 @@ The instant stays in its own day’s `events`. A crossing window is also in the 
 These are astronomical estimates relative to the model mean. The source does not specify a chart datum. The times describe this station only and can differ from conditions elsewhere in the estuary. Wind, atmospheric pressure and rainfall can affect actual levels. Do not infer current speed, slack water, depth or swimming conditions. Do not use for navigation.
 
 Weather data by [Open-Meteo](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), normalised to SAST and grouped into local hours and days.
+
+## Pressure below Tides
+
+The same Open-Meteo request includes four past calendar days. The graph uses the last 73 hourly sea-level pressure estimates, plus three earlier values for the oldest tendency. A newer current estimate has its own timestamp. Drag horizontally or use the keyboard to inspect an hour. The six two-hour intervals use peak gusts, rainfall sums or peak rain chance. Missing data remains missing.
+
+The optional server-only variable `KNYSNA_OPENAI_API_KEY` enables `/api/weather/outlook`. It sends only fixed-location forecast facts to OpenAI using GPT-6.3 Astra at Medium reasoning effort. The model selects a pressure interpretation and a weather implication from checked facts. Displayed words, times and units come from the application. Successful selections are cached by forecast and SAST hour. A refreshed forecast cannot show an older selection. No key, failed inference or malformed output leaves the immediate factual summary in place. Stale weather shows history only. No alternative model is called.

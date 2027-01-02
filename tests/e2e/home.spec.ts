@@ -163,3 +163,46 @@ test("ordinary browser links can still open the tide chart", async ({ page }) =>
   await expect(page.locator("#tides")).toBeInViewport();
   await expect(page).toHaveURL(/#tides$/);
 });
+
+test("pressure keeps today's outlook during a drag and ignores a superseded AI response", async ({
+  page,
+}) => {
+  const now = Date.now();
+  const end = Math.floor(now / 3600000) * 3600000;
+  const rows = Array.from({ length: 89 }, (_, i) => ({
+    time: end + (i - 75) * 3600000,
+    pressure: 1020 - (i - 75) * 0.3,
+    temperature: 20,
+    wind: 10,
+    gust: 44,
+    rain: 0,
+    chance: 0,
+    code: 0,
+  }));
+  const data = {
+    meta: { source: "Open-Meteo", fetched: now },
+    history: rows.slice(0, 75),
+    hours: rows.slice(75),
+    current: { ...rows[75], time: now },
+    days: [],
+  };
+  await page.route("**/api/weather/knysna", (route) => route.fulfill({ json: data }));
+  await page.route("**/api/weather/outlook", (route) =>
+    route.fulfill({ json: { key: "yesterday", text: "Obsolete analysis" } }),
+  );
+  await page.goto("/");
+  const section = page.locator("#pressure");
+  await expect(section.getByRole("heading", { level: 3 })).toContainText("Dry");
+  const slider = section.getByRole("slider");
+  await slider.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", /1041.6 hPa/);
+  await expect(section).toContainText("44 km/h");
+  await expect(section).not.toContainText("Obsolete analysis");
+  await expect(section.getByRole("heading", { level: 3 })).toContainText("Dry");
+  await slider.press("End");
+  await expect(section).toContainText("Past 72 hours");
+  await page.route("**/api/weather/knysna", (route) => route.abort());
+  await page.reload();
+  await expect(section).toContainText("Showing saved pressure history");
+  await expect(section.locator("h3")).toHaveCount(0);
+});
