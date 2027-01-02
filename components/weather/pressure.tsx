@@ -315,7 +315,6 @@ export function Pressure({ weather, now, saved }: { weather: Weather; now: numbe
   const current = weather.current;
   const latest = current?.pressure != null && current.time >= end ? current : point;
   const model = saved ? null : outlook(weather, end, series);
-  const change = point.change;
   return (
     <section id="pressure" className={"segment " + styles.section} aria-labelledby="pressure-title">
       <div className={styles.head}>
@@ -327,31 +326,9 @@ export function Pressure({ weather, now, saved }: { weather: Weather; now: numbe
       </div>
       <div className={styles.content}>
         <div className={styles.lead}>
-          <div className={styles.current}>
-            <div className={styles.big}>
-              {value(latest.pressure, "", 1)}
-              <span>hPa</span>
-            </div>
-            {change !== null && (
-              <div className={styles.delta}>
-                {change !== 0 && (
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      d={change > 0 ? "M4 20 19 5M6 5h13v13" : "M4 4 19 19M6 19h13V6"}
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                      strokeWidth="2"
-                    />
-                  </svg>
-                )}
-                <div>
-                  {tendency(change)} in 3 h
-                  {latest.time !== end && <small>to {clock(localMinute(end))}</small>}
-                </div>
-              </div>
-            )}
+          <div className={styles.big}>
+            {value(latest.pressure, "", 1)}
+            <span>hPa</span>
           </div>
           {model ? (
             <>

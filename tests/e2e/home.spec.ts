@@ -259,6 +259,12 @@ test("pressure keeps today's outlook during a drag and ignores a superseded AI r
   await expect(section).toContainText("AI analysis · 10:00 SAST");
   await expect(section.locator("h3")).toHaveText("Likely to stay unsettled");
   await expect(section).toContainText("Gusts stay strong");
+  await expect(section).not.toContainText("in 3 h");
+  const bar = await section.getByText("Peak gusts · next 12 hours").locator("../..").locator("i").first().boundingBox();
+  const plot = await slider.boundingBox();
+  if (bar && plot && plot.x > bar.x + bar.width) {
+    expect(Math.abs(bar.y + bar.height - plot.y - plot.height)).toBeLessThan(1);
+  }
   await page.route("**/api/weather/knysna", (route) => route.abort());
   await page.reload();
   await expect(section).toContainText("Saved ·");

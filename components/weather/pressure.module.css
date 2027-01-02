@@ -3,7 +3,6 @@
 }
 .head,
 .info,
-.current,
 .extrema {
   display: flex;
   flex-wrap: wrap;
@@ -43,25 +42,6 @@
   letter-spacing: 0;
   color: var(--muted);
   margin-left: var(--s1);
-}
-.delta {
-  color: var(--lagoon);
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  font-size: var(--note);
-  font-weight: 580;
-}
-.delta svg {
-  width: var(--s5);
-  height: var(--s5);
-}
-.delta small {
-  display: block;
-  text-align: right;
-  font-size: var(--xs);
-  color: var(--muted);
-  font-weight: 500;
 }
 .lead h3 {
   margin-top: var(--s4);
@@ -238,9 +218,6 @@
   .big {
     font-size: var(--title);
   }
-  .delta {
-    font-size: var(--sm);
-  }
   .head h2 {
     font-size: var(--sub);
   }
@@ -263,7 +240,15 @@
   .content {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     gap: var(--s8);
-    align-items: center;
+  }
+  .lead,
+  .history {
+    display: flex;
+    flex-direction: column;
+  }
+  .horizon {
+    margin-top: auto;
+    padding-top: var(--s5);
   }
   .history {
     padding: 0;
@@ -272,8 +257,22 @@
   .big {
     font-size: var(--title);
   }
+  /* Give both plots the same baseline and a single row for time labels. */
   .plot {
+    order: 1;
+    flex: 1 0 auto;
     height: clamp(9rem, 38cqi, 14rem);
+    margin-bottom: calc(var(--s2) + 1.5em);
+  }
+  .date {
+    top: calc(100% + var(--s2));
+  }
+  .bars > div,
+  .date {
+    line-height: 1.5;
+  }
+  .bars span {
+    margin-top: var(--s1);
   }
 }
 @container barometer (min-width:60rem) {
