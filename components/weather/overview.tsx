@@ -155,7 +155,7 @@ export function Conditions({
                 ["Humidity", percent(current?.humidity)],
                 ["UV index", value(hours[0]?.uv, "", 1)],
                 ["Cloud cover", percent(current?.cloud)],
-                ["Pressure", value(current?.pressure, " hPa")],
+                ["Pressure", value(current?.pressure, " hPa", 1)],
                 [
                   "Visibility",
                   hours[0]?.visibility != null ? value(hours[0].visibility / 1000, " km", 1) : "–",

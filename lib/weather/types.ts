@@ -34,7 +34,10 @@ export type Day = {
   uv: Value;
 };
 
+export type PressurePoint = Pick<Hour, "time" | "pressure" | "gust" | "rain">;
+
 export type Weather = {
+  history?: PressurePoint[];
   meta: { source: "Open-Meteo"; timeZone: string; fetched: number };
   current: (Conditions & { time: number }) | null;
   hours: Hour[];

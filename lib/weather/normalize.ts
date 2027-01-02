@@ -42,6 +42,21 @@ function ordinaryRain(code: Value) {
   return code !== null && [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code);
 }
 
+// Save only the pre-midnight data. Today's samples already live in hours.
+function pressureHistory(row: Row, now: number) {
+  const times = row.time;
+  if (!Array.isArray(times)) return [];
+  const end = start(localDate(now));
+  const first = Math.floor(now / 3600000) * 3600000 - 75 * 3600000;
+  return times.flatMap((stamp, i) => {
+    const time = timestamp(stamp);
+    if (!(time >= first && time < end)) return [];
+    const { pressure, gust, rain } = conditions(row, i);
+    const adjacent = timestamp(times[i + 1]) - time === 60 * minute;
+    return [{ time, pressure, gust: adjacent ? gust : null, rain: adjacent ? rain : null }];
+  });
+}
+
 function hours(row: Row, now: number): Hour[] {
   if (!Array.isArray(row.time)) return [];
   const first = start(localDate(now));
@@ -176,6 +191,7 @@ export function normalize(
   return {
     meta: { source: "Open-Meteo", timeZone: zone, fetched: now },
     current,
+    history: pressureHistory(data.hourly ?? {}, now),
     hours: forecast,
     days: outlook,
   };

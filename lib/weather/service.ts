@@ -16,6 +16,7 @@ async function load() {
     latitude: "-34.03629",
     longitude: "23.05145",
     timezone: zone,
+    past_days: "4", // 72 h plus three earlier hours even at local midnight
     forecast_days: "11", // one extra midnight for the last 23:00 interval
     current: common,
     hourly: common + ",precipitation_probability,uv_index,visibility",

@@ -1,5 +1,6 @@
 "use client";
 
+import { Pressure } from "./pressure";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clock, dayLabel, localDate, localMinute } from "@/lib/time";
@@ -111,8 +112,9 @@ function Sources() {
     <footer>
       <p>All times SAST · Temperatures in °C · Forecasts for Knysna, Western Cape</p>
       <p>
-        Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>. Rain and gusts are shown for
-        the hour starting at the selected time. Check local warnings separately.
+        Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>. Pressure is modelled at sea
+        level. Rain and gusts are shown for the hour starting at the selected time. Check local warnings
+        separately.
       </p>
       <p>
         Tides adapted from <a href="https://doi.org/10.17882/109129">TICON-4</a>, Hart-Davis, Dettmering
@@ -215,6 +217,7 @@ export function Dashboard({
           cursor={cursor}
           select={(m) => focus(active, Math.min(1439, Math.max(0, m)))}
         />
+        {data && <Pressure weather={data} now={now} saved={feed.saved} />}
         <section id="forecast" className="segment" aria-label="Compare days">
           {first && second ? (
             <Comparison

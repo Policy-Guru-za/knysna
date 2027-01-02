@@ -1,0 +1,273 @@
+.section {
+  container: barometer/inline-size;
+}
+.head,
+.info,
+.current,
+.extrema {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.head {
+  margin-bottom: var(--s4);
+}
+.head span,
+.info,
+.extrema {
+  font-size: var(--sm);
+  color: var(--muted);
+}
+.head span {
+  font-weight: 500;
+}
+.content {
+  display: grid;
+  gap: var(--s6);
+}
+.lead,
+.history {
+  min-width: 0;
+}
+.big {
+  font-size: var(--display);
+  font-weight: 520;
+  line-height: 1.2;
+  letter-spacing: -0.055em;
+}
+.big span {
+  font-size: var(--body);
+  font-weight: 490;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: var(--s1);
+}
+.delta {
+  color: var(--lagoon);
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--note);
+  font-weight: 580;
+}
+.delta svg {
+  width: var(--s5);
+  height: var(--s5);
+}
+.delta small {
+  display: block;
+  text-align: right;
+  font-size: var(--xs);
+  color: var(--muted);
+  font-weight: 500;
+}
+.lead h3 {
+  margin-top: var(--s4);
+  line-height: 1.16;
+  font-weight: 560;
+}
+.lead p {
+  margin-top: var(--s2);
+  max-width: 56ch;
+  text-wrap: pretty;
+}
+.horizon {
+  margin-top: var(--s5);
+}
+.info {
+  min-height: var(--s6);
+  margin-bottom: var(--s2);
+}
+.info b {
+  color: var(--lagoon);
+  font-weight: 600;
+}
+.info strong {
+  font-size: var(--note);
+  color: var(--ink);
+  font-weight: 600;
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--s1);
+}
+.bars > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  text-align: center;
+  gap: var(--s1);
+  font-size: var(--xs);
+  color: var(--muted);
+}
+.bars b {
+  color: var(--ink);
+  font-weight: 550;
+  font-size: var(--note);
+  line-height: 1.2;
+}
+.bars i {
+  width: 100%;
+  background: var(--pale);
+  border-top: 2px solid var(--lagoon);
+  background-clip: padding-box;
+}
+.bars .peak i {
+  background: var(--lagoon);
+}
+.bars .peak b {
+  font-weight: 700;
+  color: var(--lagoon);
+}
+.history {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+.plot {
+  position: relative;
+  margin: var(--s4) var(--s2) 2.25rem 2.6rem;
+  height: clamp(8rem, 35cqi, 14rem);
+  font-size: var(--xs);
+  color: var(--muted);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.grid,
+.grid svg,
+.plot input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: visible;
+}
+.plot input {
+  appearance: none;
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+}
+.plot:has(input:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: -0.4rem -0.25rem -0.35rem -2.6rem;
+  outline: 2px solid var(--lagoon);
+  pointer-events: none;
+}
+.tick {
+  position: absolute;
+  right: 100%;
+  padding-right: var(--s2);
+  transform: translateY(-50%);
+}
+.tick::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: calc(100cqi - 2.6rem - var(--s2));
+  border-top: 1px solid var(--line);
+}
+.midnight,
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--muted);
+  opacity: 0.55;
+}
+.guide {
+  border-left: 1px solid var(--ink);
+  opacity: 1;
+}
+.guide i {
+  position: absolute;
+  transform: translate(-55%, -50%);
+  width: var(--s3);
+  height: var(--s3);
+  border-radius: 50%;
+  border: 2px solid var(--lagoon);
+  background: var(--paper);
+}
+.date {
+  position: absolute;
+  white-space: nowrap;
+  top: calc(100% + 0.65rem);
+  transform: translateX(-50%);
+}
+
+.guide + .date {
+  transform: none;
+}
+.date:last-child {
+  transform: translateX(-100%);
+}
+.extrema b {
+  font-weight: 560;
+  color: var(--ink);
+  font-size: var(--note);
+}
+.history {
+  container: history/inline-size;
+}
+@container history (max-width:16rem) {
+  .date:not(.guide + .date):not(:last-child) {
+    display: none;
+  }
+}
+@container barometer (max-width:21rem) {
+  .big {
+    font-size: var(--title);
+  }
+  .delta {
+    font-size: var(--sm);
+  }
+  .head h2 {
+    font-size: var(--sub);
+  }
+}
+@container barometer (max-width:17rem) {
+  .bars {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: var(--s4);
+  }
+}
+@container barometer (min-width:40rem) {
+  .head {
+    margin-bottom: var(--s5);
+    padding-bottom: var(--s4);
+    border-bottom: 1px solid var(--line);
+  }
+  .head span {
+    font-size: var(--note);
+  }
+  .content {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: var(--s8);
+    align-items: center;
+  }
+  .history {
+    padding: 0;
+    border: 0;
+  }
+  .big {
+    font-size: var(--title);
+  }
+  .plot {
+    height: clamp(9rem, 38cqi, 14rem);
+  }
+}
+@container barometer (min-width:60rem) {
+  .big {
+    font-size: var(--display);
+  }
+  .lead h3 {
+    font-size: var(--title);
+  }
+}

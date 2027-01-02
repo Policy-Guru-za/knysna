@@ -34,7 +34,7 @@ test("only a horizontal drag changes the chart by pointer", async ({ page, hasTo
   const time = section.locator(".chart-readout strong");
   await expect(section.locator("button, select")).toHaveCount(0);
   await expect(section).not.toContainText("Tap or drag");
-  await page.getByRole("slider").press("Home");
+  await page.locator("#tides").getByRole("slider").press("Home");
   await expect(time).toHaveText("00:00");
   await section.locator(".turns li").nth(1).click();
   const graph = section.locator(".graph");
@@ -76,7 +76,7 @@ test("keeps keyboard and accessible time selection without a chart toolbar", asy
   await expect(page.locator("nav a")).toHaveText(["Now", "Hours", "Tides", "Days"]);
   await expect(page.locator("#plan, #landmarks")).toHaveCount(0);
   const time = page.locator(".chart-readout strong");
-  const slider = page.getByRole("slider");
+  const slider = page.locator("#tides").getByRole("slider");
   await slider.press("Home");
   await slider.press("ArrowRight");
   await expect(time).toHaveText("01:00");
