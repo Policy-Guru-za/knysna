@@ -1047,3 +1047,24 @@ p {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The installed window can soften the area just below the safe inset. */
+@media (display-mode: standalone) {
+  :root {
+    --edge: calc(env(safe-area-inset-top, 0px) + var(--s6));
+    scroll-padding-top: calc(var(--edge) + var(--s4));
+  }
+  header .wrap {
+    padding-block: calc(var(--edge) + var(--s5)) var(--s2);
+  }
+  .skip:focus {
+    top: calc(var(--edge) + var(--s3));
+  }
+  .compare .outlook {
+    top: calc(var(--edge) + var(--s5));
+  }
+  dialog img {
+    max-height: calc(100dvh - 2 * var(--edge));
+    object-fit: contain;
+  }
+}
